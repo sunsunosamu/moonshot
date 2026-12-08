@@ -1,67 +1,67 @@
 <p align="center">
-  <img src="assets/banner-zh.jpg" alt="MOONSHOT：登月式改进，1000 倍提速" width="100%">
+  <img src="assets/banner-en.jpg" alt="MOONSHOT: not 10% better, 1000× faster" width="100%">
 </p>
 
-<p align="center"><b>简体中文</b> · <a href="README.en.md">English</a></p>
+<p align="center"><b>English</b> · <a href="README.zh-CN.md">简体中文</a></p>
 
 <p align="center">
-  <b>给 coding agent 下"登月"目标，同时让它报出的每一个数字都有证据。</b>
+  <b>Give your coding agent moonshot goals, and make it back every number with evidence.</b>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Claude%20Code-skill-d97757" alt="Claude Code skill">
-  <img src="https://img.shields.io/badge/python-3.9%2B%20·%20无依赖-3776ab" alt="Python 3.9+，无依赖">
+  <img src="https://img.shields.io/badge/python-3.9%2B%20·%20no%20dependencies-3776ab" alt="Python 3.9+, no dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="MIT"></a>
 </p>
 
-## 起因
+## Why
 
-一切从四句话的 prompt 开始：
+It started with a four-line prompt:
 
-> 使项目的速度提升 1000 倍。<br>
-> 在不破坏任何功能的前提下，删除一半的代码库。<br>
-> 将我们修复过的每一个 bug 都变成一个属性测试。<br>
-> 找出所有隐含不变量，形式化地证明它们或找到反例。
+> Make the project 1000× faster.<br>
+> Delete half the codebase without breaking anything.<br>
+> Turn every bug we have ever fixed into a property test.<br>
+> Find every implicit invariant, then formally prove it or find a counterexample.
 
-这些目标故意定得做不到，用意是逼 agent 放弃小修小补，从结构上重新思考。
+These goals are out of reach on purpose. They push the agent past small fixes and make it rethink the structure.
 
-但做不到的目标也会诱使 agent 凑数：删掉测试来"瘦身"，改基准来"提速"，把没证明的说成已证明。**moonshot 保留这份野心，同时要求每项成果都拿出证据。** 只快了 3 倍就报 3 倍，判定不了就写"无法确定"。
+Out-of-reach goals also tempt an agent to fake the result: delete tests to "shrink" the code, tweak the benchmark to "speed it up", call something proven when it is not. **moonshot keeps the ambition and requires evidence for every result.** If the code only got 3× faster, it reports 3×. If it cannot tell, it says "inconclusive".
 
-## 四个目标
+## Four goals
 
-| 目标 | agent 怎么做 | 什么才算数 |
+| Goal | What the agent does | What counts |
 |---|---|---|
-| **① 提速** | profile 找热点，先按 Amdahl 定律算出上限，再从最外层循环下手 | 回放一致，且基准结果超出噪声带 |
-| **② 瘦身** | 清理死代码、重复实现、自造的轮子、过度抽象 | 测试全过，改写过的函数回放一致。删功能只列清单，由人决定 |
-| **③ bug → 属性测试** | 翻 git 历史，把每个修过的 bug 推广成一条普遍规律 | 撤掉当年的修复后，测试必须失败 |
-| **④ 不变量** | 把注释和断言里的"总是 / 绝不"写成可判定的陈述 | 类型保证、形式化证明或反例。只有测试支持的，标"未证明" |
+| **① Faster** | Profiles for hot spots, computes the ceiling with Amdahl's law first, then starts from the outermost loop | The replay matches, and the benchmark result is outside the noise band |
+| **② Smaller** | Removes dead code, duplicate implementations, hand-rolled replacements for the standard library, needless abstraction | All tests pass and every rewritten function replays identically. Removing a feature is only proposed; a person decides |
+| **③ Bug → property test** | Walks the git history and generalizes each fixed bug into a property | With the original fix reverted, the test must fail |
+| **④ Invariants** | Turns each "always" and "never" in comments and assertions into a checkable statement | A type guarantee, a formal proof, or a counterexample. Anything backed only by tests is labeled "unproven" |
 
-多个目标一起做时，顺序固定为 ③ → ④ → ① → ②：先建安全网，再动刀。
+When several goals run together, the order is fixed: ③ → ④ → ① → ②. The safety net goes up before anything is cut.
 
-## 证据机制
+## The evidence loop
 
-四个目标共用同一套流程，每个改动都要走完一圈：
+All four goals share one loop, and every change goes through it:
 
 ```mermaid
 flowchart LR
-    A[冻结基线] --> B[改一步]
-    B --> C{差分回放<br>行为没变？}
-    C -- 不一致 --> R[回滚]
-    C -- 一致 --> D{A/A 基准<br>超出噪声带？}
-    D -- 变慢或输出不同 --> R
-    D -- 无法确定 --> N[不计入成果]
-    D -- 变快 --> K[保留<br>一步一提交]
+    A[Freeze baseline] --> B[Change one thing]
+    B --> C{Differential replay<br>same behavior?}
+    C -- mismatch --> R[Roll back]
+    C -- match --> D{A/A benchmark<br>outside the noise band?}
+    D -- slower or output differs --> R
+    D -- inconclusive --> N[Does not count]
+    D -- faster --> K[Keep<br>one commit per step]
 ```
 
-- **冻结基线。** 动手前留一份不动的原版。回放时它是标准答案，测速时它是对照组。
-- **差分回放。** 改写函数前先收集用例，答案一律由原版运行得出：真实负载下录制的调用、边界输入（NaN、-0.0、空值、非 ASCII）、由录制用例变异出的输入，以及新实现写完之后才生成的随机输入。
-- **留出用例。** 每第 5 条录制用例不给写代码的一方看。失败时只报第几条不一致，不显示数值，避免泄露答案。
-- **A/A 基准。** 原版对自己的波动就是噪声带。新版的变化整体落在噪声带之外，才算变快或变慢。
-- **单步可逆。** 一个改动一个提交。同一处最多试 3 次，连续两次判"无法确定"就停手汇报。
+- **Frozen baseline.** Before touching anything, an untouched copy of the original is set aside. It is the answer key for replay and the control for benchmarks.
+- **Differential replay.** Before a function is rewritten, test cases are collected, and every expected answer comes from running the original: calls recorded under a real workload, edge inputs (NaN, -0.0, empty values, non-ASCII text), mutations of the recorded inputs, and random inputs generated only after the new code is written.
+- **Held-out cases.** Every fifth recorded case is hidden from whoever writes the code. A failure there is reported by index only, without values, so the answer does not leak.
+- **A/A benchmark.** How much the original varies against itself is the noise band. A change counts as faster or slower only when it falls entirely outside that band.
+- **One reversible step at a time.** One commit per change. At most three attempts per target, and after two inconclusive results in a row the agent stops and reports.
 
-## A/A 基准脚本
+## A/A benchmark script
 
-[`scripts/bench.py`](scripts/bench.py) 只用 Python 标准库。它每轮跑三次：基线、基线再跑一次、新版，顺序轮换，让漂移均摊到三方。
+[`scripts/bench.py`](scripts/bench.py) uses only the Python standard library. Each round runs the baseline, the baseline again, and the new version, in rotating order so drift is spread evenly across all three.
 
 ```console
 $ python3 scripts/bench.py --base 'sleep 0.2' --new 'sleep 0.05'
@@ -72,42 +72,44 @@ $ python3 scripts/bench.py --base 'sleep 0.2' --new 'sleep 0.05'
 判定: faster
 ```
 
-| 判定 | 含义 | 退出码 |
+The output is in Chinese. Line by line: baseline and new median times with the paired speedup over 5 rounds; the noise band and the range of the new version's change; the machine; whether stdout matched; the verdict.
+
+| Verdict | Meaning | Exit code |
 |---|---|---|
-| `faster` | 新版的变化整体快于噪声带 | 0 |
-| `noise` | 没有超出噪声带，无法确定 | 0 |
-| `slower` | 新版的变化整体慢于噪声带 | 1 |
-| `output_mismatch` | 基线自己每次输出一致，而新版输出不同 | 2 |
+| `faster` | The whole change is faster than the noise band | 0 |
+| `noise` | The change does not clear the noise band: inconclusive | 0 |
+| `slower` | The whole change is slower than the noise band | 1 |
+| `output_mismatch` | The baseline prints the same thing every run, and the new version prints something else | 2 |
 
-这个脚本脱离 skill 也能单独使用。
+The script also works on its own, without the skill.
 
-## 安装
+## Install
 
 ```bash
 git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 ```
 
-新开一个 Claude Code 会话，输入 `/moonshot`，或者直接说"让这个项目快很多""给代码库瘦身"。没有点名目标时，它会先评估四项的现状，等你选一个再动手。
+Start a new Claude Code session and type `/moonshot`. If you do not name a goal, it assesses all four first and waits for you to pick one.
 
-完整的规则在 [`SKILL.md`](SKILL.md) 里，一共一百多行，建议读一遍。
+The full rules are in [`SKILL.md`](SKILL.md), which is currently written in Chinese.
 
-## 现状与路线图
+## Status and roadmap
 
-这是第一个版本，实话实说：
+This is the first version, stated plainly:
 
-- [x] 四个目标的执行方法，以及共用的证据机制
-- [x] A/A 基准脚本，各种判定都已实测
-- [ ] 录制与回放工具（Python、JS/TS、Swift）。目前由 agent 按 `SKILL.md` 里的做法现场编写
-- [ ] 在真实项目上完整跑一遍，并公布结果
+- [x] How to pursue each of the four goals, and the shared evidence loop
+- [x] The A/A benchmark script, with every verdict exercised
+- [ ] Record-and-replay tools (Python, JS/TS, Swift). For now the agent writes them on the spot, following `SKILL.md`
+- [ ] A full run on a real project, with published results
 
-欢迎提 issue 和 PR，尤其是在真实项目上的使用记录。
+Issues and pull requests are welcome, especially reports from real projects.
 
-## 致谢
+## Credits
 
-证据机制借鉴自 [fast-anything](https://github.com/EL4CTEO/fast-anything)：录制真实调用再回放、留出用例、A/A 噪声对照、跳过占比不到 2% 的函数，这些做法都来自它。如果你的热点是确定性的纯函数，直接用它把那一段移植到 Rust 会更合适。
+The evidence loop is adapted from [fast-anything](https://github.com/EL4CTEO/fast-anything): recording real calls and replaying them, held-out cases, the A/A noise control, and skipping functions under 2% of the run all come from it. If your hot spot is a deterministic pure function, porting that one piece to Rust with fast-anything is the better tool.
 
-由 [sunsunosamu](https://github.com/sunsunosamu) 与 Claude 合作完成。
+Built by [sunsunosamu](https://github.com/sunsunosamu) with Claude.
 
-## 许可证
+## License
 
 [MIT](LICENSE)
