@@ -65,14 +65,12 @@ flowchart LR
 
 ```console
 $ python3 scripts/bench.py --base 'sleep 0.2' --new 'sleep 0.05'
-基线 0.210s → 新版 0.061s，3.47×（5 轮配对中位数）
-噪声带 ±1.9%（基线对自己），新版变化 -72.8% 到 -69.0%
-机器: Darwin arm64，10 核，2026-12-08
-输出: 一致
-判定: faster
+baseline 0.217s -> new 0.068s, 3.18x (paired median of 5 rounds)
+noise band ±4.4% (baseline vs itself), new version change -69.7% to -68.2%
+machine: Darwin arm64, 10 cores, 2026-12-08
+output: identical
+verdict: faster
 ```
-
-The output is in Chinese. Line by line: baseline and new median times with the paired speedup over 5 rounds; the noise band and the range of the new version's change; the machine; whether stdout matched; the verdict.
 
 | Verdict | Meaning | Exit code |
 |---|---|---|

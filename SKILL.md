@@ -51,7 +51,7 @@ Use the script in this skill's directory; do not time things by hand:
 python3 <skill dir>/scripts/bench.py --base '<command that runs the app in the baseline copy>' --new '<command that runs the app in the working tree>'
 ```
 
-Each round it runs three times: the baseline, the baseline again (A/A control), and the new version, in rotating order so drift is spread evenly. How much the baseline varies against itself is the noise band. Only when the new version's change lies entirely outside the noise band is the verdict `faster` or `slower`; otherwise it is `noise`. It also compares stdout: if the baseline prints the same thing every run and the new version differs, the verdict is `output_mismatch`. The script prints its report in Chinese; the verdict line uses these English words.
+Each round it runs three times: the baseline, the baseline again (A/A control), and the new version, in rotating order so drift is spread evenly. How much the baseline varies against itself is the noise band. Only when the new version's change lies entirely outside the noise band is the verdict `faster` or `slower`; otherwise it is `noise`. It also compares stdout: if the baseline prints the same thing every run and the new version differs, the verdict is `output_mismatch`.
 
 - Use the workload the user normally runs the app with (a representative workload), not the test suite. For services, first write a fixed request script that exits on its own.
 - Before starting, run the baseline against itself once; the result should be `noise`. If the noise band is above 10%, fix the measurement setup first (bigger workload, more rounds, stop other processes), or none of the later numbers mean anything.

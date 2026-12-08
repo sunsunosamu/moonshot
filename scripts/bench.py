@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
-"""A/A 对照基准。
+"""A/A benchmark.
 
-每轮跑三次：基线、基线对照、新版，顺序轮换让漂移均摊到三方。
-基线对自己的波动就是噪声带；新版的变化整体落在噪声带之外才判更快或更慢。
-同时比较标准输出：基线自己每次一致而新版不同，判输出不一致。
-方法取自 fast-anything 的 bench（https://github.com/EL4CTEO/fast-anything）。
+Each round runs three times: the baseline, the baseline again as a control, and the new
+version, in rotating order so drift is spread evenly across all three.
+How much the baseline varies against itself is the noise band; the new version counts
+as faster or slower only when its whole change lies outside that band.
+It also compares stdout: if the baseline prints the same thing every run and the new
+version differs, that is an output mismatch.
+Method adapted from fast-anything's bench (https://github.com/EL4CTEO/fast-anything).
 
-用法: bench.py --base '<基线命令>' --new '<新版命令>' [--rounds 5]
-退出码: 0 = faster 或 noise，1 = slower，2 = 输出不一致或命令失败。
+Usage: bench.py --base '<baseline command>' --new '<new command>' [--rounds 5]
+Exit codes: 0 = faster or noise, 1 = slower, 2 = output mismatch or a command failed.
 """
 import argparse
 import os
@@ -20,7 +23,7 @@ from datetime import date
 
 
 def quartiles(xs):
-    """(q1, q3)。不足 4 个样本时退化为最小值和最大值。"""
+    """(q1, q3). With fewer than 4 samples, falls back to min and max."""
     if len(xs) < 4:
         return min(xs), max(xs)
     q1, _, q3 = statistics.quantiles(xs, n=4)
@@ -28,7 +31,7 @@ def quartiles(xs):
 
 
 def verdict(aa, ab):
-    """aa、ab 是每轮相对基线的变化百分比，负数表示更快。返回 (判定, 噪声带)。"""
+    """aa and ab are per-round % changes against the baseline; negative means faster. Returns (verdict, noise band)."""
     band = max(abs(q) for q in quartiles(aa))
     q1, q3 = quartiles(ab)
     return ("faster" if q3 < -band else "slower" if q1 > band else "noise"), band
@@ -40,7 +43,7 @@ def run(cmd):
     wall = time.perf_counter() - start
     if p.returncode:
         err = p.stderr.decode(errors="replace")[-2000:]
-        sys.exit(fail(f"命令失败（退出码 {p.returncode}）: {cmd}\n{err}"))
+        sys.exit(fail(f"command failed (exit {p.returncode}): {cmd}\n{err}"))
     return wall, p.stdout
 
 
@@ -53,8 +56,8 @@ def first_diff(a, b):
     la, lb = a.splitlines(), b.splitlines()
     for n, (x, y) in enumerate(zip(la, lb), 1):
         if x != y:
-            return f"第 {n} 行: 基线 {x[:200]!r}，新版 {y[:200]!r}"
-    return f"行数不同: 基线 {len(la)} 行，新版 {len(lb)} 行"
+            return f"line {n}: baseline {x[:200]!r}, new {y[:200]!r}"
+    return f"line count differs: baseline {len(la)}, new {len(lb)}"
 
 
 def selftest():
@@ -62,27 +65,27 @@ def selftest():
     assert verdict(aa, [-50, -48, -52, -49, -51])[0] == "faster"
     assert verdict(aa, [20, 22, 19, 21, 25])[0] == "slower"
     assert verdict(aa, [1, -1, 2, 0, -2])[0] == "noise"
-    # 变化范围跨进噪声带：中位数再好看也不算
+    # the change reaches into the noise band: a great median still does not count
     assert verdict(aa, [-90, -60, -30, 0, 1])[0] == "noise"
-    assert first_diff(b"a\nb", b"a\nc").startswith("第 2 行")
+    assert first_diff(b"a\nb", b"a\nc").startswith("line 2")
     print("selftest ok")
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--base", help="运行基线版本的命令")
-    ap.add_argument("--new", help="运行新版本的命令")
-    ap.add_argument("--rounds", type=int, default=5, help="计时轮数，至少 3（默认 5）")
+    ap.add_argument("--base", help="command that runs the baseline version")
+    ap.add_argument("--new", help="command that runs the new version")
+    ap.add_argument("--rounds", type=int, default=5, help="timed rounds, at least 3 (default 5)")
     ap.add_argument("--selftest", action="store_true")
     a = ap.parse_args()
     if a.selftest:
         return selftest()
     if not (a.base and a.new) or a.rounds < 3:
-        ap.error("需要 --base 和 --new，且 --rounds 至少为 3")
+        ap.error("--base and --new are required, and --rounds must be at least 3")
 
     cmds = {"base": a.base, "ctrl": a.base, "new": a.new}
     order = ["base", "ctrl", "new"]
-    _, ref = run(a.base)  # 预热，不计时；它的输出作为比较基准
+    _, ref = run(a.base)  # warm-up, not timed; its output is the reference for comparison
     run(a.new)
     rows, varies, bad = [], False, None
     for i in range(a.rounds):
@@ -100,19 +103,19 @@ def main():
     v, band = verdict(aa, ab)
     q1, q3 = quartiles(ab)
     med = statistics.median
-    print(f"基线 {med(r['base'] for r in rows):.3f}s → 新版 {med(r['new'] for r in rows):.3f}s，"
-          f"{med(r['base'] / r['new'] for r in rows):.2f}×（{a.rounds} 轮配对中位数）")
-    print(f"噪声带 ±{band:.1f}%（基线对自己），新版变化 {q1:+.1f}% 到 {q3:+.1f}%")
-    print(f"机器: {platform.system()} {platform.machine()}，{os.cpu_count()} 核，{date.today()}")
+    print(f"baseline {med(r['base'] for r in rows):.3f}s -> new {med(r['new'] for r in rows):.3f}s, "
+          f"{med(r['base'] / r['new'] for r in rows):.2f}x (paired median of {a.rounds} rounds)")
+    print(f"noise band ±{band:.1f}% (baseline vs itself), new version change {q1:+.1f}% to {q3:+.1f}%")
+    print(f"machine: {platform.system()} {platform.machine()}, {os.cpu_count()} cores, {date.today()}")
     if varies:
-        print("输出: 基线自己每次输出都不同，无法比较整体输出，行为一致性只能靠回放")
+        print("output: the baseline prints something different every run, so output cannot be compared; rely on replay for behavior")
     elif bad is not None:
-        print(f"输出: 不一致。{first_diff(ref, bad)}")
-        print("判定: output_mismatch")
+        print(f"output: differs. {first_diff(ref, bad)}")
+        print("verdict: output_mismatch")
         return 2
     else:
-        print("输出: 一致")
-    print(f"判定: {v}")
+        print("output: identical")
+    print(f"verdict: {v}")
     return 1 if v == "slower" else 0
 
 
