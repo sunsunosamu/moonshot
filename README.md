@@ -1,10 +1,11 @@
 <p align="center">
-  <img src="assets/banner.svg" alt="moonshot：数字是指南针，不是 KPI" width="100%">
+  <img src="assets/banner-zh.jpg" alt="MOONSHOT：登月式改进，1000 倍提速" width="100%">
 </p>
 
+<p align="center"><b>简体中文</b> · <a href="README.en.md">English</a></p>
+
 <p align="center">
-  <b>给 coding agent 下"登月"目标，同时让它报出的每一个数字都有证据。</b><br>
-  <sub>A Claude Code skill for moonshot-scale goals (1000× faster, half the code, every bug a property test, every invariant proven) where no number counts without evidence.</sub>
+  <b>给 coding agent 下"登月"目标，同时让它报出的每一个数字都有证据。</b>
 </p>
 
 <p align="center">
@@ -83,7 +84,7 @@ $ python3 scripts/bench.py --base 'sleep 0.2' --new 'sleep 0.05'
 ## 安装
 
 ```bash
-git clone https://github.com/sunnclaw/moonshot ~/.claude/skills/moonshot
+git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 ```
 
 新开一个 Claude Code 会话，输入 `/moonshot`，或者直接说"让这个项目快很多""给代码库瘦身"。没有点名目标时，它会先评估四项的现状，等你选一个再动手。
@@ -105,7 +106,7 @@ git clone https://github.com/sunnclaw/moonshot ~/.claude/skills/moonshot
 
 证据机制借鉴自 [fast-anything](https://github.com/EL4CTEO/fast-anything)：录制真实调用再回放、留出用例、A/A 噪声对照、跳过占比不到 2% 的函数，这些做法都来自它。如果你的热点是确定性的纯函数，直接用它把那一段移植到 Rust 会更合适。
 
-由 [sunnclaw](https://github.com/sunnclaw) 与 Claude 合作完成。
+由 [sunsunosamu](https://github.com/sunsunosamu) 与 Claude 合作完成。
 
 ## 许可证
 
