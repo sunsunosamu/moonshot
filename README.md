@@ -16,7 +16,7 @@
 
 ## Why
 
-It started with a four-line prompt:
+It started with a four-line prompt, adapted from [a post by lauren (@poteto)](https://x.com/poteto/status/2126754224843473374) that opens with *"your prompts should feel a little delusional"*:
 
 > Make the project 1000× faster.<br>
 > Delete half the codebase without breaking anything.<br>
@@ -91,7 +91,7 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 
 Start a new Claude Code session and type `/moonshot`. If you do not name a goal, it assesses all four first and waits for you to pick one.
 
-The full rules are in [`SKILL.md`](SKILL.md), which is currently written in Chinese.
+The full rules are in [`SKILL.md`](SKILL.md), about 120 lines. Worth a read. A Chinese version is in [`SKILL.zh-CN.md`](SKILL.zh-CN.md).
 
 ## Status and roadmap
 
@@ -105,6 +105,8 @@ This is the first version, stated plainly:
 Issues and pull requests are welcome, especially reports from real projects.
 
 ## Credits
+
+The idea comes from [lauren](https://github.com/poteto) ([@poteto](https://x.com/poteto) on X). [Her post](https://x.com/poteto/status/2126754224843473374) argued that prompts should feel a little delusional, and listed the four goals this skill is built around. Her original said 100x; we turned it up to 1000x. moonshot is our attempt to keep that ambition and add the evidence to back it.
 
 The evidence loop is adapted from [fast-anything](https://github.com/EL4CTEO/fast-anything): recording real calls and replaying them, held-out cases, the A/A noise control, and skipping functions under 2% of the run all come from it. If your hot spot is a deterministic pure function, porting that one piece to Rust with fast-anything is the better tool.
 

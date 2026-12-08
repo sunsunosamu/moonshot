@@ -1,126 +1,126 @@
 ---
 name: moonshot
-description: 对现有代码库做"登月式"改进：大幅提速、大幅删代码、把修过的 bug 变成属性测试、挖掘隐含不变量并证明或找反例。每项成果都要有回放或基准证据，不接受"看起来更快"。当用户说 moonshot、登月、"提速 1000 倍"、"让项目快很多"、"删掉一半代码"、"给代码库瘦身"、"bug 变属性测试"、"找不变量 / 形式化证明"时使用。
+description: Moonshot-scale improvements to an existing codebase - make it dramatically faster, delete a large share of the code, turn every fixed bug into a property test, and find implicit invariants and prove them or find counterexamples. Every result must be backed by replay or benchmark evidence; "looks faster" does not count. Use when the user says moonshot, "make it 1000x faster", "make this project much faster", "delete half the codebase", "slim down the codebase", "turn bugs into property tests", or "find invariants / formally prove".
 ---
 
 # Moonshot
 
-四个故意夸张的目标：① 提速 1000 倍，② 删一半代码且不破坏功能，③ 每个修过的 bug 变成属性测试，④ 找出隐含不变量并证明或给反例。
+Four deliberately oversized goals: ① make it 1000x faster, ② delete half the code without breaking anything, ③ turn every fixed bug into a property test, ④ find the implicit invariants and prove them or give a counterexample.
 
-夸张是为了逼你放弃小修小补、从结构上重新思考。但达不到的目标会诱使你凑数，所以这个 skill 的核心不是"怎么冲"，而是"怎么让每一个数字都有证据"。下面的证据机制借鉴自 fast-anything（只移植最慢的函数，并用录制的真实调用证明结果不变）。
+The exaggeration is there to push you past small fixes and make you rethink the structure. But an unreachable goal tempts you to pad the numbers, so the core of this skill is not "how to go big" but "how to back every number with evidence". The evidence mechanisms below are adapted from fast-anything (port only the slowest functions, and prove the results are unchanged with recorded real calls).
 
-## 铁律
+## Iron rules
 
-- **数字是指南针，不是 KPI。** 如实报告倍数和行数，哪怕只有 3 倍、只删了 12%。
-- **没有证据的成果不算成果。** "更快"必须超出噪声带；"行为没变"必须回放一致。判定为"无法确定"就写"无法确定"。
-- **不许动证据本身。** 不删除或弱化测试，不编辑录制的用例和基线的回答，不改基准负载让它变快。对不上时改实现，不改用例。
-- **先建安全网，再动刀。** 多个目标一起做时顺序固定为 ③ → ④ → ① → ②。
-- **一次只做一个目标。** 用户点名哪个做哪个；没点名时先给四项的现状评估和建议，等用户选。
-- **先问再做：** 改公共 API、数据格式、持久化数据；加新依赖或新工具；放宽"相同"的定义（如浮点容差）；删掉一个功能。
+- **Numbers are a compass, not a KPI.** Report the real speedup and line count, even if it is only 3x or 12% fewer lines.
+- **A result without evidence is not a result.** "Faster" must clear the noise band; "behavior unchanged" must replay identically. If the verdict is "inconclusive", write "inconclusive".
+- **Never touch the evidence.** Do not delete or weaken tests, do not edit recorded cases or the baseline's answers, do not change the benchmark workload to make it faster. When something does not match, change the implementation, not the cases.
+- **Safety net first, then the knife.** When several goals run together, the order is fixed: ③ → ④ → ① → ②.
+- **One goal at a time.** Do the goal the user names. If none is named, assess all four first, recommend, and wait for the user to choose.
+- **Ask first before:** changing public APIs, data formats, or persisted data; adding a dependency or tool; loosening the definition of "same" (such as a float tolerance); removing a feature.
 
-## 证据机制（四个目标共用）
+## Evidence mechanisms (shared by all four goals)
 
-### 1. 冻结基线
+### 1. Freeze the baseline
 
-动手前把当前版本固定下来：记下提交号，并用 `git worktree add <临时目录> HEAD` 留一份不动的副本（非 git 项目就复制目录；工作区有未提交改动时先问用户）。它有两个用途：回放时充当**标准答案**，基准时充当 **A**。之后不许修改它。结束时清理掉。
+Before changing anything, pin the current version: note the commit, and keep an untouched copy with `git worktree add <temp dir> HEAD` (outside git, copy the directory; if the working tree has uncommitted changes, ask the user first). It has two uses: it is the **answer key** for replay and the **A** side of benchmarks. Never modify it afterwards. Clean it up at the end.
 
-### 2. 差分回放：证明"行为没变"
+### 2. Differential replay: prove "behavior unchanged"
 
-改写一个函数（优化、合并、替换）前，先收集用例，答案一律由**基线实现运行得出**，不是你推想出来的：
+Before rewriting a function (optimizing, merging, replacing), collect cases first. Every expected answer comes **from running the baseline**, never from your own reasoning:
 
-| 来源 | 做法 |
+| Source | How |
 |---|---|
-| 录制 | 在代表性负载下包一层记录器，录下真实调用的入参和结果，每个函数最多约 500 条。负载含敏感数据时用脱敏或合成数据录 |
-| 边界 | 空输入、0、负数、NaN、±∞、-0.0、非 ASCII 文本、超长输入。基线在某条上不返回（超时）就丢弃并记一笔 |
-| 派生 | 把录制的入参放大、缩小、局部变异 |
-| 新鲜随机 | **新实现写完之后**才用新种子生成。写代码时还不存在的输入，不可能被特判 |
+| Recorded | Wrap the function in a recorder under a representative workload and capture the arguments and results of real calls, up to about 500 per function. If the workload contains sensitive data, record with sanitized or synthetic data |
+| Edge | Empty input, 0, negatives, NaN, ±∞, -0.0, non-ASCII text, very long input. If the baseline does not return on one (timeout), drop it and note it |
+| Derived | Scale up, scale down, or partially mutate the recorded arguments |
+| Fresh random | Generated with a new seed **only after the new implementation is written**. An input that did not exist while the code was written cannot be special-cased |
 
-规则：
+Rules:
 
-- **留出。** 录制用例每第 5 条移到实现者看不到的地方（工作目录之外），验收时才用。留出用例失败时只报"第几条不一致"，不显示数值，否则答案就泄露了。有子 agent 可用时，把"写实现"交给只拿到可见用例的子 agent，你负责验收；没有时，靠"新鲜随机"那一路起同样作用。
-- **先写下"相同"的定义**：返回值、抛出的异常类型、对入参的原地修改、输出顺序是否算契约。浮点默认逐位相同（-0.0 ≠ 0.0，NaN 对 NaN 算相同）。
-- **不能回放的函数**（I/O、随机数、时间、全局状态）：先把纯逻辑抽成独立函数再回放；抽不出来就在报告里标"未证明等价，仅测试通过"。
-- **证据会过期。** 基线里被录制的函数变了就重录；通过回放之后又改了实现就重新回放。
-- 用例默认放在仓库外的临时目录。用户想留作回归测试，再搬进测试目录。
+- **Hold out.** Move every 5th recorded case somewhere the implementer cannot see (outside the working directory), used only at acceptance. When a held-out case fails, report only "case N does not match" without values, or the answer leaks. If subagents are available, hand "write the implementation" to a subagent that only gets the visible cases, and do the acceptance yourself; if not, the "fresh random" source plays the same role.
+- **Write down what "same" means first:** return value, exception type raised, in-place mutation of arguments, whether output order is part of the contract. Floats default to bit-identical (-0.0 ≠ 0.0, NaN vs NaN counts as the same).
+- **Functions that cannot be replayed** (I/O, randomness, time, global state): first extract the pure logic into its own function and replay that; if it cannot be extracted, mark the report "equivalence unproven, tests pass only".
+- **Evidence expires.** If a recorded function changed in the baseline, record again; if the implementation changed after passing replay, replay again.
+- Keep the cases in a temp directory outside the repo by default. If the user wants them as regression tests, move them into the test directory then.
 
-### 3. A/A 基准：证明"确实变快"
+### 3. A/A benchmark: prove "actually faster"
 
-用本 skill 目录下的脚本，不要自己掐表：
+Use the script in this skill's directory; do not time things by hand:
 
 ```bash
-python3 <skill 目录>/scripts/bench.py --base '<在基线副本里运行应用的命令>' --new '<在工作区运行应用的命令>'
+python3 <skill dir>/scripts/bench.py --base '<command that runs the app in the baseline copy>' --new '<command that runs the app in the working tree>'
 ```
 
-它每轮跑三次：基线、基线再跑一次（A/A 对照）、新版，顺序轮换让漂移均摊。基线对自己的波动就是噪声带，新版的变化整体落在噪声带之外才判 `faster` 或 `slower`，否则判 `noise`。它同时比较标准输出：基线自己每次输出一致而新版不同，判 `output_mismatch`。
+Each round it runs three times: the baseline, the baseline again (A/A control), and the new version, in rotating order so drift is spread evenly. How much the baseline varies against itself is the noise band. Only when the new version's change lies entirely outside the noise band is the verdict `faster` or `slower`; otherwise it is `noise`. It also compares stdout: if the baseline prints the same thing every run and the new version differs, the verdict is `output_mismatch`. The script prints its report in Chinese; the verdict line uses these English words.
 
-- 负载用用户平时运行应用的方式（代表性负载），不是测试套件。服务类应用先写一个会自行退出的固定请求脚本。
-- 开工前先拿基线对基线跑一次，结果应是 `noise`。噪声带超过 10% 就先解决测量环境（加大负载、加轮数、停掉别的进程），否则后面的数字都没意义。
-- `noise`：不计入成果。`slower` 或 `output_mismatch`：回滚这一步。
-- 单次只有几微秒的函数量不准（和读时钟一个量级）：放进循环放大到 100ms 以上再量。
-- profiler 会放大小函数的开销。用它找热点，用不带 profiler 的基准确认结果。
-- 倍数要和机器一起报（脚本会打印系统、核数、日期）：并行化的收益随核数变化。
+- Use the workload the user normally runs the app with (a representative workload), not the test suite. For services, first write a fixed request script that exits on its own.
+- Before starting, run the baseline against itself once; the result should be `noise`. If the noise band is above 10%, fix the measurement setup first (bigger workload, more rounds, stop other processes), or none of the later numbers mean anything.
+- `noise`: does not count as a result. `slower` or `output_mismatch`: roll back this step.
+- A function that takes only a few microseconds per call cannot be measured reliably (it is on the order of reading the clock): put it in a loop that runs for 100ms or more before measuring.
+- A profiler inflates the cost of small functions. Use it to find hot spots, and confirm results with a benchmark without the profiler.
+- Report speedups together with the machine (the script prints OS, core count, and date): gains from parallelism vary with core count.
 
-### 4. 单步可逆，适时停手
+### 4. One reversible step at a time, and know when to stop
 
-- 征得用户同意后在独立分支上工作，一个改动一个提交，任何一步都能单独撤销。
-- 每个改动走完"回放 → 基准 → 保留或回滚"再做下一个。
-- 同一个目标点最多尝试 3 次。正确但更慢的版本不保留；没有"又对又快"的版本就退回原样。
-- 连续两个候选都判 `noise` 就停下来汇报，不要硬凑。
+- With the user's agreement, work on a separate branch, one commit per change, so any step can be undone on its own.
+- Each change goes through "replay → benchmark → keep or roll back" before the next one starts.
+- At most 3 attempts per target. A version that is correct but slower is not kept; if no version is both correct and faster, restore the original.
+- After two candidates in a row come back `noise`, stop and report instead of forcing it.
 
-## ③ 每个修过的 bug → 一个属性测试
+## ③ Every fixed bug → a property test
 
-1. 找 bug：`git log -i -E --grep='fix|bug|regress|crash|hotfix'`、关联的 issue、已有的回归测试。
-2. 对每个 bug 问："它违反了什么**普遍**规律？" 把具体用例推广为属性：往返（decode(encode(x)) == x）、幂等、单调、守恒、与简单参考实现一致、任意输入不崩溃。
-3. 用项目已有的属性测试库；没有就用该语言的主流库（Hypothesis / fast-check / proptest / QuickCheck / SwiftCheck 等）。生成器要覆盖上面"边界"那一行的输入；把当年触发 bug 的原始输入固定为一条显式用例。
-4. **证明测试有牙**：临时撤掉那个修复（或手工重新引入 bug），确认属性测试会失败，然后恢复。抓不到 = 属性写错了。
-5. 输出表：`commit | bug 一句话 | 属性 | 撤掉修复后能否抓到`。
+1. Find the bugs: `git log -i -E --grep='fix|bug|regress|crash|hotfix'`, linked issues, existing regression tests.
+2. For each bug, ask: "What **general** rule did it break?" Generalize the specific case into a property: round trip (decode(encode(x)) == x), idempotence, monotonicity, conservation, agreement with a simple reference implementation, no crash on any input.
+3. Use the project's existing property-testing library; if there is none, use the language's mainstream one (Hypothesis / fast-check / proptest / QuickCheck / SwiftCheck, etc.). Generators must cover the inputs in the "Edge" row above; pin the input that originally triggered the bug as an explicit case.
+4. **Prove the test has teeth:** temporarily revert that fix (or reintroduce the bug by hand), confirm the property test fails, then restore. If it does not catch it, the property is wrong.
+5. Output table: `commit | bug in one sentence | property | caught with the fix reverted?`
 
-## ④ 隐含不变量：证明或找反例
+## ④ Implicit invariants: prove them or find counterexamples
 
-1. 挖掘来源：断言、注释里的"必须 / 总是 / 绝不"、校验函数、类型没表达出的约束（非空、有序、唯一、取值范围、状态机合法转移、加锁顺序、金额守恒）。
-2. 每条写成一句可判定的陈述，附代码位置。
-3. 按成本从低到高处理，能在前一级解决就不往后走：
-   - 能用类型表达 → 改类型（最便宜的证明）。
-   - 把不变量写成断言，在代表性负载下运行或在录制的真实调用上回放 → 最便宜的反例来源。
-   - 属性测试 → 经验证据，标注"**未证明**"。
-   - 小而关键的纯逻辑 → 形式化（Dafny / Lean / TLA+ / Alloy / Kani / CBMC，选项目最容易接入的）。
-4. 找到反例 = 找到 bug：给出最小复现并先报告，不要顺手修。
-5. 输出表：`不变量 | 位置 | 状态（已证明 / 类型保证 / 测试支持 / 反例）| 证据`。
+1. Where to dig: assertions, "must / always / never" in comments, validation functions, constraints the types do not express (non-empty, sorted, unique, value ranges, legal state-machine transitions, lock ordering, conservation of amounts).
+2. Write each as one decidable statement with its code location.
+3. Handle them from cheapest to most expensive, and stop at the first level that settles it:
+   - Expressible in types → change the type (the cheapest proof).
+   - Write the invariant as an assertion and run it under a representative workload or replay it on recorded real calls → the cheapest source of counterexamples.
+   - Property tests → empirical evidence, labeled "**unproven**".
+   - Small, critical pure logic → formalize it (Dafny / Lean / TLA+ / Alloy / Kani / CBMC, whichever the project can adopt most easily).
+4. A counterexample is a bug: give a minimal reproduction and report it first; do not fix it in passing.
+5. Output table: `invariant | location | status (proven / guaranteed by types / supported by tests / counterexample) | evidence`.
 
-## ① 提速 1000 倍
+## ① 1000x faster
 
-1. **定负载和指标。** 问用户或找出关键路径（启动、某接口、某个批处理），写成一条可重复的命令。没有基准不许改。
-2. **profile，按函数自身耗时排序**（不含被调函数）。fast-anything 装了的话可以直接用 `fast-anything scan -- <运行命令>`，它只需要应用自己的运行时。
-3. **先算上限，再决定值不值得做。** 一段代码自身占总时间的比例是 p，把它优化到零，整体也只快 1/(1−p) 倍。列一张表并先给用户看：
+1. **Define the workload and the metric.** Ask the user or find the critical path (startup, a given endpoint, a batch job) and write it as one repeatable command. No benchmark, no changes.
+2. **Profile, and rank functions by self time** (excluding callees). If fast-anything is installed you can use `fast-anything scan -- <run command>` directly; it needs only the app's own runtime.
+3. **Compute the ceiling first, then decide whether it is worth doing.** If a piece of code's own share of total time is p, optimizing it to zero makes the whole thing at most 1/(1−p) faster. Make a table and show it to the user first:
 
-   `函数 | 总占比 | 自身占比 p | 上限 1/(1−p) | 时间在哪（自身计算 / 被调方或 I/O）| 能否回放`
+   `function | total share | self share p | ceiling 1/(1−p) | where the time goes (own computation / callees or I/O) | replayable?`
 
-   - 占比不到 2% 的跳过，做了也看不出来。
-   - 总占比高但自身占比低：时间花在数据库、网络或第三方库上，改函数体没用，只能少调用（批量、缓存、并发、消除 N+1）。
-   - 把可优化部分的 p 加起来就是当前结构下的总上限。想整体快 1000 倍，热点得占 99.9%。要超过这个上限只能"不做这份工作"（缓存、增量计算、预计算、换架构），这类改动先和用户确认。
-4. **从最外层能动的循环下手。** 优化边界越靠外，跨边界的次数越少：一次批量调用胜过一百万次单条调用，对缓存、批量 I/O、原生移植都成立。被外层改动覆盖的内层函数不用单独做。
-5. **按收益从大到小选手段：** 降低算法复杂度 → 消除工作 → 批量化 → 并行 → 原生移植 → 常数优化。原生移植只适合"确定性纯函数、入参是普通数据、算法上已无可改"的热点，这正是 fast-anything 的用途：向用户提议安装并按它自己的流程（scan → port → verify → enable）做，它自带录制回放和留出。
-6. 每个改动：差分回放 → A/A 基准 → 保留或回滚。
-7. 输出表：`改动 | 该函数倍数 | 整体倍数 | 噪声带 | 回放（通过数/总数，其中留出几条）| 代价与风险`。函数倍数和整体倍数都要报：函数快 11 倍而整体只快 3 倍是常事。
+   - Skip anything under 2% of the run; the difference would not be visible.
+   - High total share but low self share: the time is spent in a database, the network, or a third-party library. Changing the function body will not help; only making fewer calls will (batching, caching, concurrency, removing N+1).
+   - The sum of the optimizable p values is the overall ceiling under the current structure. To make the whole thing 1000x faster, the hot spots must account for 99.9% of the time. Going past that ceiling is only possible by "not doing the work" (caching, incremental computation, precomputation, a different architecture); confirm such changes with the user first.
+4. **Start from the outermost loop you can change.** The further out the optimization boundary, the fewer boundary crossings: one batched call beats a million single calls, whether for caching, batched I/O, or a native port. Inner functions covered by an outer change do not need separate work.
+5. **Pick techniques by payoff, largest first:** lower algorithmic complexity → eliminate work → batching → parallelism → native port → constant-factor tuning. A native port only suits hot spots that are "deterministic pure functions taking plain data, with nothing left to gain algorithmically", which is exactly what fast-anything is for: suggest installing it to the user and follow its own flow (scan → port → verify → enable); it has record-and-replay and hold-out built in.
+6. For each change: differential replay → A/A benchmark → keep or roll back.
+7. Output table: `change | function speedup | whole-app speedup | noise band | replay (passed/total, of which held out) | cost and risk`. Report both the function and the whole-app speedup: a function 11x faster while the app is only 3x faster is common.
 
-## ② 删一半代码，不破坏任何功能
+## ② Delete half the code without breaking anything
 
-三类删除，证据要求不同：
+Three kinds of deletion, with different evidence requirements:
 
-| 类别 | 例子 | 需要的证据 |
+| Kind | Examples | Evidence required |
 |---|---|---|
-| 死代码 | 没被引用的文件、导出、分支、已全量的开关 | 静态工具（knip / ts-prune / vulture / deadcode / periphery 等）+ 全文搜索字符串、反射、动态导入、配置和模板里的引用。代表性负载下零调用只是佐证。公共导出先问用户 |
-| 行为不变的改写 | 合并重复实现、自造轮子换成标准库或已装依赖、拆掉只有一个实现的接口和只透传的包装层 | 差分回放，标准答案是旧实现。两份"几乎一样"的代码常常被回放证明并不一样：差异要么是 bug（报告），要么是需求（保留） |
-| 删功能 | 没人用的特性、配置项 | 这是产品决定。只列清单问用户，不自己删 |
+| Dead code | Unreferenced files, exports, branches, fully rolled-out flags | Static tools (knip / ts-prune / vulture / deadcode / periphery, etc.) + full-text search for strings, reflection, dynamic imports, and references in config and templates. Zero calls under a representative workload is only supporting evidence. Ask the user before removing public exports |
+| Behavior-preserving rewrites | Merging duplicate implementations, replacing hand-rolled code with the standard library or an installed dependency, removing interfaces with a single implementation and pass-through wrappers | Differential replay, with the old implementation as the answer key. Two "almost identical" pieces of code often turn out, under replay, not to be identical: the difference is either a bug (report it) or a requirement (keep it) |
+| Removing features | Features or config options nobody uses | This is a product decision. Only list them and ask the user; do not remove them yourself |
 
-每删一批：改动前的完整测试套件（含 ③④ 新增的）全过，A/A 基准判 `noise` 或 `faster` 且输出一致。覆盖率低又无法回放的区域，先补测试再删。合并时保留各自的错误处理和校验。
+After each batch of deletions: the full pre-change test suite (including tests added in ③④) passes, and the A/A benchmark says `noise` or `faster` with identical output. For areas with low coverage that cannot be replayed, add tests before deleting. When merging, keep each side's error handling and validation.
 
-统计用 `cloc` 或 `tokei` 的逻辑行，前后对比。测试代码单独统计，不计入成果，断言数量不许减少。不算删除：把代码挪进新依赖、压成难读的一行、删注释和空行。生成代码和第三方内嵌代码不计入也不碰。
+Count logical lines with `cloc` or `tokei`, before and after. Count test code separately and do not include it in the result; the number of assertions must not go down. These do not count as deletion: moving code into a new dependency, squashing it into an unreadable one-liner, removing comments and blank lines. Generated code and vendored third-party code are not counted and not touched.
 
-## 收尾报告
+## Final report
 
-- 每个目标：实际达成 vs 目标，诚实写差距和原因（提速要对照第 3 步算出的上限）。
-- 每项成果标证据等级：已证明 / 回放一致（N 条，其中留出 M 条）/ 仅测试通过 / 无法确定。
-- 基准结果附噪声带和机器信息。
-- 每项改动怎么单独撤销。
-- 发现但未修的 bug、未验证的内容，各自单列。
+- For each goal: achieved vs. target, with an honest account of the gap and why (compare speedups against the ceiling computed in step 3).
+- Label each result with its evidence level: proven / replay identical (N cases, M of them held out) / tests pass only / inconclusive.
+- Attach the noise band and machine info to benchmark results.
+- How to undo each change on its own.
+- List bugs found but not fixed, and anything unverified, each separately.

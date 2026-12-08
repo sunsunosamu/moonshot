@@ -16,7 +16,7 @@
 
 ## 起因
 
-一切从四句话的 prompt 开始：
+一切从四句话的 prompt 开始。它改编自土豆姐 lauren（@poteto）的[一条帖子](https://x.com/poteto/status/2126754224843473374)，那条帖子的开头是"你的提示词应该带点妄想"：
 
 > 使项目的速度提升 1000 倍。<br>
 > 在不破坏任何功能的前提下，删除一半的代码库。<br>
@@ -89,7 +89,7 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 
 新开一个 Claude Code 会话，输入 `/moonshot`，或者直接说"让这个项目快很多""给代码库瘦身"。没有点名目标时，它会先评估四项的现状，等你选一个再动手。
 
-完整的规则在 [`SKILL.md`](SKILL.md) 里，一共一百多行，建议读一遍。
+完整的规则在 [`SKILL.md`](SKILL.md) 里（英文），中文版在 [`SKILL.zh-CN.md`](SKILL.zh-CN.md)，一共一百多行，建议读一遍。
 
 ## 现状与路线图
 
@@ -103,6 +103,8 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 欢迎提 issue 和 PR，尤其是在真实项目上的使用记录。
 
 ## 致谢
+
+灵感来自土豆姐 [lauren](https://github.com/poteto)（X 上的 [@poteto](https://x.com/poteto)）。她在[那条帖子](https://x.com/poteto/status/2126754224843473374)里说提示词应该带点妄想，并列出了这个 skill 围绕的四个目标。她的原文是提速 100 倍，我们把它调到了 1000 倍。moonshot 想做的，是保留这份野心，再补上能支撑它的证据。
 
 证据机制借鉴自 [fast-anything](https://github.com/EL4CTEO/fast-anything)：录制真实调用再回放、留出用例、A/A 噪声对照、跳过占比不到 2% 的函数，这些做法都来自它。如果你的热点是确定性的纯函数，直接用它把那一段移植到 Rust 会更合适。
 
