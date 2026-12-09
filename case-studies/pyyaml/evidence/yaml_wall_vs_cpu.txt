@@ -1,0 +1,3 @@
+Wall-clock and CPU time measured in the same rounds (12 paired rounds, 2026-12-09, Darwin arm64, 10 cores, load average 3.2 to 6.9). Verdict rule: bench.py's.
+wall: 5.297s -> 3.331s, 1.45x, band ±17.7%, change -40.0% to -28.9%, faster
+cpu : 5.040s -> 3.296s, 1.40x, band ±12.5%, change -35.8% to -25.1%, faster

@@ -49,7 +49,7 @@ flowchart LR
     C -- mismatch --> R[Roll back]
     C -- match --> D{A/A benchmark<br>outside the noise band?}
     D -- slower or output differs --> R
-    D -- inconclusive --> N[Does not count]
+    D -- inconclusive --> N[Does not count:<br>roll back, save the patch]
     D -- faster --> K[Keep<br>one commit per step]
 ```
 
@@ -58,6 +58,7 @@ flowchart LR
 - **Held-out cases.** Every fifth recorded case is hidden from whoever writes the code. A failure there is reported by index only, without values, so the answer does not leak.
 - **A/A benchmark.** How much the original varies against itself is the noise band. A change counts as faster or slower only when it falls entirely outside that band.
 - **One reversible step at a time.** One commit per change. At most three attempts per target, and after two inconclusive results in a row the agent stops and reports.
+- **Look before writing.** Before any speed work, the agent compares the hot code with the project's main branch, searches its pull requests, and looks for a native path the project already ships. A fix that is already merged is reported as an upgrade, not claimed.
 
 ## A/A benchmark script
 
@@ -81,6 +82,22 @@ verdict: faster
 
 The script also works on its own, without the skill.
 
+## Report card
+
+When a speed run ends, the skill makes a card you can post:
+
+![Report card: python-tabulate with a native fast path, 7.38x faster](case-studies/tabulate/card-native.svg)
+
+[`scripts/card.py`](scripts/card.py) reads every number from saved tool output: the benchmark, the replay check and the test run. Nothing on it is typed in. The big number appears only when the benchmark says `faster`, every replayed case is identical and no test failed. Otherwise the card says what is missing:
+
+![Report card: networkx whole workload, inconclusive](case-studies/networkx/card-whole.svg)
+
+```bash
+python3 scripts/card.py --project 'my-lib 1.2' --bench bench.txt --replay replay.txt --tests tests.txt --change '5 lines of Python'
+```
+
+Add `--lang zh` for a Chinese card. On macOS, `sips -s format png card.svg --out card.png` turns it into a PNG.
+
 ## Install
 
 ```bash
@@ -89,7 +106,7 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 
 Start a new Claude Code session and type `/moonshot`. If you do not name a goal, it assesses all four first and waits for you to pick one.
 
-The full rules are in [`SKILL.md`](SKILL.md), about 170 lines. Worth a read. A Chinese version is in [`SKILL.zh-CN.md`](SKILL.zh-CN.md).
+The full rules are in [`SKILL.md`](SKILL.md), about 190 lines. Worth a read. A Chinese version is in [`SKILL.zh-CN.md`](SKILL.zh-CN.md).
 
 ## Status and roadmap
 
@@ -99,7 +116,11 @@ Stated plainly:
 - [x] The A/A benchmark script, with every verdict exercised
 - [x] A full run on a real project, with published results: [python-tabulate](case-studies/tabulate/README.md). 1.46x from a 5-line change in Python, 7.9x with a native fast path, output byte-for-byte identical in both
 - [x] Round 0 against fast-anything on the same project, and what it changed in the skill: [corpus plan and scoreboard](docs/corpus-plan.md)
+- [x] Round 1 on two widely used libraries, each run by a fresh agent and checked by a referee: [PyYAML](case-studies/pyyaml/README.md) (about 1.26x; the C loader it already ships is 5.3x on the same workload) and [networkx](case-studies/networkx/README.md) (`nx.clustering` 2.56x over release 3.7 from 5 lines, a fix the maintainers had already merged on `main`; the whole workload came back inconclusive)
+- [x] The report card, generated from saved evidence only
 - [ ] Record-and-replay tools. The Python one exists and served as the referee in round 0, but it is not published here yet; JS/TS and Swift are not started. Until then the agent writes a recorder on the spot, following `SKILL.md`
+- [ ] A verdict with more power on a busy machine, once its false-positive rate has been measured
+- [ ] A native-tier round on a mature library, where same-language changes ran out at 1.1x to 1.6x
 - [ ] More projects in the corpus, rerun after every change to the skill
 
 Issues and pull requests are welcome, especially reports from real projects.

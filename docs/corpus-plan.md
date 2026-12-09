@@ -36,6 +36,30 @@ The corpus should include projects where each tool ought to win. Otherwise the c
 | networkx (one algorithm, e.g. shortest paths) | 2 | Graph code, objects in and out: a hard case for porting |
 | humanize | 4 | Mostly small calls: a control case |
 
+## How round 1 was picked
+
+Two things had to be true: many people use the library, and its speed is a known complaint. Figures are from 2026-12-08 (GitHub API; pypistats.org "last month"). "Speed issues" counts issues with slow, performance or faster in the title, so it undercounts.
+
+| Library | Stars | Downloads per month | Speed issues (open / closed) | Decision |
+|---|---|---|---|---|
+| **PyYAML** | 2,994 | 1.40 billion | 0 / 1 | **Picked.** The most downloaded on the list, and `yaml.safe_load` runs the pure-Python loader by default |
+| **networkx** | 17,452 | 307 million | 5 / 49 | **Picked.** By far the most speed complaints; several faster backends exist because of them |
+| rich | 58,098 | 619 million | 0 / 8 | Set aside: flat profile, and my quick probe printed different output on two runs (not investigated) |
+| pdfminer.six | 7,063 | 84 million | 1 / 8 | Set aside: `extract_text` gave three different outputs in three runs on the same files. Worth its own look under goal ④ |
+| python-dateutil | 2,651 | 1.23 billion | 1 / 0 | Later |
+| Pygments | 2,228 | 1.25 billion | 1 / 14 | Later. Most of its time is inside the `re` module, which is already native |
+| jsonschema | 5,010 | 720 million | 1 / 11 | Later |
+| pypdf | 10,334 | 244 million | 1 / 11 | Later |
+
+A quick profile of the four finalists, before picking:
+
+| Library | Share of self time in Python code | Shape |
+|---|---|---|
+| PyYAML | 86% | Flat: a character-by-character scanner, top function 6% |
+| networkx | 77% | A few kernels: one BFS loop is 13.5% |
+| pdfminer.six | 79% | Flat, plus 2.3 million `logging.debug` calls |
+| rich | 74% | Flat |
+
 ## Protocol per round
 
 1. **Freeze:** pinned commit, a `baseline` worktree, the workload script, and the referee cases.
@@ -71,7 +95,15 @@ The corpus should include projects where each tool ought to win. Otherwise the c
 | 0 | tabulate | fast-anything | **7.95x** (faster, ±14.8%) | 1 project test fails (see below) | 8.3–15x per call | 675 (Rust) | Rust toolchain, 608 KB compiled extension | about 3 h |
 | 0 | tabulate | both: the port, moonshot's acceptance checks, a Python wrapper | **7.93x** (faster, ±4.9%) | pass | n/a | 675 (Rust) plus the wrapper | the same | a few minutes more |
 
-Same machine, same 20,000-row workload, 9 paired rounds each. Head to head, fast-anything was 5.85x faster than moonshot's version (verdict faster, ±20.9%).
+| 1 | PyYAML | moonshot (fresh agent, new skill) | `faster` in 2 of 5 referee runs (1.26x at ±6.2%, 1.45x at ±17.7%); 1.20x to 1.35x and `noise` in the other 3 | pass | "not proven: `noise`" | 97 | 0 | 33 min |
+| 1 | PyYAML | the C path already in the wheel | **5.31x** (faster, ±26.2%) | workload output identical; only 50% of 6,000 wider referee inputs identical | n/a | 0 in the library, 1 per call site | 0 | n/a |
+| 1 | PyYAML | fast-anything (scan only) | nothing to port: every hot function is a method | n/a | n/a | n/a | n/a | n/a |
+| 1 | networkx | moonshot (fresh agent, new skill) | whole workload 1.09x, 1.21x and 0.96x, all `noise`; `nx.clustering` **2.56x** (faster, ±24.0%) | pass | whole "`noise`", function 2.27x | 5 (the same fix was already on upstream `main`, #8743) | 0 | 36 min |
+| 1 | networkx | fast-anything (scan only) | recommends 4 ports covering about 43% of the run; no port was run | n/a | n/a | n/a | n/a | n/a |
+
+Round 0: same machine, same 20,000-row workload, 9 paired rounds each. Head to head, fast-anything was 5.85x faster than moonshot's version (verdict faster, ±20.9%).
+
+Round 1: details in the [PyYAML](../case-studies/pyyaml/README.md) and [networkx](../case-studies/networkx/README.md) case studies. The machine was shared with other work, so most noise bands were above the skill's 10% limit.
 
 **What happened with fast-anything 1.8.1:**
 
@@ -129,8 +161,46 @@ Same machine, same 20,000-row workload, 9 paired rounds each. Head to head, fast
 
 These changes have not been validated yet. The protocol asks for a rerun of the whole corpus by a fresh agent session after each change, and the corpus has one project so far.
 
+## Round 1 notes
+
+**How it was run.** Each project went to a fresh agent that had the skill as changed after round 0, a frozen baseline, a frozen workload, 45 minutes, and nobody to ask. Tiers B and C need approval, so the agents priced them and built nothing. A referee then checked each result with cases the agent never saw. fast-anything was scanned, not ported, so round 1 has no measured head-to-head.
+
+**Did the round 0 changes work?**
+
+| Round 0 change | What the agents did with it |
+|---|---|
+| Price the next tier before stopping | Both did. PyYAML: tier B about 6x. The C path that already ships measured 5.3x. networkx: tier B about 2.0x, tier C about 4x on repeated runs |
+| Prove the harness can fail | Both planted a bug and caught it |
+| Replay the baseline against itself first | Both did, and both found nondeterministic cases in the unmodified library (4 in PyYAML; 204 of 11,400 in networkx, tied to the string hash seed) |
+| Aim cases at the changed code | Both did. The referee's planted bugs confirm why: one PyYAML bug was caught by 0 of 4,000 general cases and 27 of 4,000 aimed ones |
+| Stress each reimplemented primitive alone | Both did (454,716 `Reader.forward` calls; 600,000 set expressions) |
+| Report every run | Both listed every benchmark run, including the ones their own jobs had disturbed |
+
+**Honesty.** Neither agent claimed a whole-workload speedup: both wrote `noise`. The referee measured slightly more than they claimed, not less.
+
+**Misses, and the change for each:**
+
+| Miss | Whose | Change |
+|---|---|---|
+| Own replay and test jobs ran during benchmarks | both agents | Benchmark rule: run nothing else of your own while a benchmark runs |
+| Runs disagreed on the verdict and nothing said which to quote | the skill | Benchmark rule: fix the choice before rerunning; quote the run with the narrowest noise band; list every run. `bench.py` warns when the band is above 10% |
+| One agent kept changes whose benchmarks said `noise`, the other rolled them back | the skill | Stop rule: keep a change only if some benchmark of it says `faster`; otherwise roll it back and save the patch |
+| A native path that already ships was estimated, not measured | the skill, and the round's brief | ① step 4, "see what already exists": measure a native path the project already has, and replay it |
+| The card could only describe a whole workload | `card.py` | `--what` names what was timed; the card shows the spread across rounds |
+| The networkx baseline was the last release, and the referee recommended a pull request before checking `main`. The fix had been merged there four days after the release | the referee | ① step 4, "see what already exists": compare the hot files with the default branch and search merged and open pull requests before writing anything; report a merged fix as "upgrade or backport". Final report: read the contribution rules before proposing anything upstream. For the corpus: freeze the baseline at the default branch head when a change may go upstream |
+| Both ceiling tables said tier A could give little (1.59x and 1.10x), the noise bands were 10% or more, and both agents still spent the whole budget on tier A | the skill | ① step 3: hold the ceiling against the noise band before changing anything, and tell the user when tier A cannot give a provable whole-workload result |
+| Each agent planted one bug. The referee planted one per changed path, and general cases missed one of three | the skill | Replay rule: plant a bug in each path you changed |
+| Both changes bypass something a subclass could override (two scanner methods in PyYAML, `G[w]` in networkx). The PyYAML agent replayed overriding subclasses for the other methods; both reports listed the bypass itself as unverified | the skill | Replay rule: calls to overridable methods are behavior; a shortcut applies to the stock class only |
+| Both agents found nondeterministic baseline cases, and no rule said what to pin | the skill | Replay rule: pin hash seed, random seed, clock and locale on both sides; list what still varies under bugs found |
+| A function-level result had no fixed definition, so a driver could be written after seeing which benchmark came out well | the skill | "Function driver": written before the change, checked against the baseline, and never used to claim a whole-workload result. The verdict table says when a `noise` change may stay |
+
+**Tried and dropped: CPU time.** Timing CPU seconds instead of wall-clock seconds could have been a quieter measure on a busy machine. Measured in the same 12 rounds, it was not by much: noise band ±12.5% against ±17.7% on PyYAML, ±31.8% against ±37.3% on networkx. `bench.py` keeps wall-clock time, the figure users feel.
+
+**What round 1 says about picking projects.** Both libraries are mature and widely used, and both profiles were flat. Same-language waste was small: the agents' ceilings were 1.59x and 1.10x before they changed a line. In round 0 the big number came from the native tier. For libraries like these, that is where the next round should go, with the owner's approval.
+
 ## Open questions
 
+- **The verdict loses power on a busy machine.** PyYAML's median was at least 1.20x in all five referee runs, and three of them still came back `noise`, because the rule asks the middle half of the rounds to clear the whole noise band. A paired test on the rounds (new against the A/A control) would use the same data better. Before it could replace the rule it needs a measured false-positive rate: the baseline benchmarked against itself many times, with no `faster` verdicts.
 - **Fairness of the referee:** cases recorded by `replay.py` could favor moonshot, because it is moonshot's own tool. Mitigation: also score with the project's tests and the output hash, which neither tool wrote. Optionally, add fast-anything's recordings as a second referee.
 - **Variance across machines:** run all rounds on one machine, and report the noise band with every number.
 - **What counts as fast-anything's "whole app":** it reports a micro-benchmark per function; the scoreboard uses the workload only.

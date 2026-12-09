@@ -1,0 +1,6 @@
+dump  different result                       769
+dump  identical                             1231
+load  different result                        57
+load  identical                             1760
+load  one fails, the other does not           80
+load  same error type, different message    2103

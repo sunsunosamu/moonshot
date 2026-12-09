@@ -1,6 +1,8 @@
 # Case study: python-tabulate
 
-Moonshot's goal ③ (faster), run on a real project: [python-tabulate](https://github.com/astanin/python-tabulate). It is a widely used pure-Python library that turns rows into text tables. The run started from commit `268615a`.
+![Report card: python-tabulate, 1.38x faster](card.svg)
+
+Moonshot's goal ① (faster), run on a real project: [python-tabulate](https://github.com/astanin/python-tabulate). It is a widely used pure-Python library that turns rows into text tables. The run started from commit `268615a`.
 
 **Result:** 1.4x faster end to end on a mixed 20,000-row workload, from a 5-line change, with output byte-for-byte identical. Two other attempts were measured, landed inside the noise band, and were rolled back.
 
@@ -69,6 +71,18 @@ After the run above, the same commit and workload went to [fast-anything](https:
 | The same port behind a Python wrapper | 7.93x | ±4.9% | 366 passed | The above, plus a short Python wrapper |
 
 All three print the same output hash as the baseline. Each row is 9 paired rounds on the same machine.
+
+![Report card: python-tabulate with the native fast path, 7.38x faster](card-native.svg)
+
+**Reruns for the report cards** (9 rounds each, on a busier machine; outputs in [evidence/](evidence/)):
+
+| Version | Run | Noise band | Verdict |
+|---|---|---|---|
+| Same-language change | 2.97 s → 2.07 s, 1.38x | ±14.6% | faster |
+| Port behind a wrapper | 2.37 s → 0.29 s, 8.98x | ±26.6% | faster |
+| Port behind a wrapper, again | 3.13 s → 0.41 s, 7.38x | ±16.4% | faster |
+
+The cards are generated from these files by [`scripts/card.py`](../../scripts/card.py). The native card quotes the run with the narrower noise band. Both reruns also passed 17,097 replayed cases and the 366 project tests.
 
 **How the port is built** ([lib.rs](fast-anything-port/lib.rs)):
 

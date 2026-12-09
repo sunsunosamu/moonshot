@@ -106,6 +106,8 @@ def main():
     print(f"baseline {med(r['base'] for r in rows):.3f}s -> new {med(r['new'] for r in rows):.3f}s, "
           f"{med(r['base'] / r['new'] for r in rows):.2f}x (paired median of {a.rounds} rounds)")
     print(f"noise band ±{band:.1f}% (baseline vs itself), new version change {q1:+.1f}% to {q3:+.1f}%")
+    if band > 10:
+        print("note: the noise band is above 10%, so this machine is busy; smaller changes cannot be confirmed. Rerun when it is quiet.")
     print(f"machine: {platform.system()} {platform.machine()}, {os.cpu_count()} cores, {date.today()}")
     if varies:
         print("output: the baseline prints something different every run, so output cannot be compared; rely on replay for behavior")

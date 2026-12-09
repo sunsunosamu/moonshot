@@ -1,0 +1,31 @@
+diff --git a/networkx/algorithms/centrality/betweenness.py b/networkx/algorithms/centrality/betweenness.py
+index 19bfdbf..286b163 100644
+--- a/networkx/algorithms/centrality/betweenness.py
++++ b/networkx/algorithms/centrality/betweenness.py
+@@ -409,18 +409,21 @@ def _single_source_shortest_path_basic(G, s):
+     sigma[s] = 1.0
+     D[s] = 0
+     Q = deque([s])
++    G_adj = G._adj  # G[v] would build two view objects per visited node
+     while Q:  # use BFS to find shortest paths
+         v = Q.popleft()
+         S.append(v)
+-        Dv = D[v]
++        Dw = D[v] + 1
+         sigmav = sigma[v]
+-        for w in G[v]:
++        for w in G_adj[v]:
+             if w not in D:
+                 Q.append(w)
+-                D[w] = Dv + 1
+-            if D[w] == Dv + 1:  # this is a shortest path, count paths
+-                sigma[w] += sigmav
++                D[w] = Dw
++                sigma[w] += sigmav  # first shortest path found to w
+                 P[w].append(v)  # predecessors
++            elif D[w] == Dw:  # another shortest path, count paths
++                sigma[w] += sigmav
++                P[w].append(v)
+     return S, P, sigma, D
+ 
+ 

@@ -49,7 +49,7 @@ flowchart LR
     C -- 不一致 --> R[回滚]
     C -- 一致 --> D{A/A 基准<br>超出噪声带？}
     D -- 变慢或输出不同 --> R
-    D -- 无法确定 --> N[不计入成果]
+    D -- 无法确定 --> N[不计入成果：<br>回滚，补丁存档]
     D -- 变快 --> K[保留<br>一步一提交]
 ```
 
@@ -58,6 +58,7 @@ flowchart LR
 - **留出用例。** 每第 5 条录制用例不给写代码的一方看。失败时只报第几条不一致，不显示数值，避免泄露答案。
 - **A/A 基准。** 原版对自己的波动就是噪声带。新版的变化整体落在噪声带之外，才算变快或变慢。
 - **单步可逆。** 一个改动一个提交。同一处最多试 3 次，连续两次判"无法确定"就停手汇报。
+- **先看再写。** 做任何提速之前，agent 先把热点代码和项目主干对比，搜索它的 PR，再找项目自带的原生路径。已经合并的修复会作为"升级"来报告，不算自己的成果。
 
 ## A/A 基准脚本
 
@@ -81,6 +82,22 @@ verdict: faster
 
 这个脚本脱离 skill 也能单独使用。
 
+## 成绩卡
+
+提速任务收尾时，skill 会生成一张可以直接发出去的卡片：
+
+![成绩卡：PyYAML 6.0.4，1.26 倍提速](case-studies/pyyaml/card-zh.svg)
+
+[`scripts/card.py`](scripts/card.py) 只从保存下来的工具输出里读数字：基准、回放检查、测试运行。卡片上没有一个数字是手填的。只有基准判 `faster`、回放用例全部一致、测试没有失败时，才会显示大数字。否则卡片上写的是缺了什么：
+
+![成绩卡：networkx 完整工作负载，无法确定](case-studies/networkx/card-whole.svg)
+
+```bash
+python3 scripts/card.py --project 'my-lib 1.2' --bench bench.txt --replay replay.txt --tests tests.txt --change '改了 5 行 Python' --lang zh
+```
+
+在 macOS 上，`sips -s format png card.svg --out card.png` 可以把它转成 PNG。
+
 ## 安装
 
 ```bash
@@ -89,7 +106,7 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 
 新开一个 Claude Code 会话，输入 `/moonshot`，或者直接说"让这个项目快很多""给代码库瘦身"。没有点名目标时，它会先评估四项的现状，等你选一个再动手。
 
-完整的规则在 [`SKILL.md`](SKILL.md) 里（英文），中文版在 [`SKILL.zh-CN.md`](SKILL.zh-CN.md)，各约 170 行，建议读一遍。
+完整的规则在 [`SKILL.md`](SKILL.md) 里（英文），中文版在 [`SKILL.zh-CN.md`](SKILL.zh-CN.md)，各约 190 行，建议读一遍。
 
 ## 现状与路线图
 
@@ -99,7 +116,11 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 - [x] A/A 基准脚本，各种判定都已实测
 - [x] 在真实项目上完整跑一遍，并公布结果：[python-tabulate](case-studies/tabulate/README.md)。只改 5 行 Python 快 1.46 倍，加上原生快速通道快 7.9 倍，两者的输出都逐字节一致
 - [x] 在同一个项目上和 fast-anything 做第 0 轮对比，以及它让 skill 改了什么：[案例库方案和记分板](docs/corpus-plan.md)
+- [x] 第 1 轮：两个广泛使用的库，各由一个全新的 agent 来跑，再由裁判复核。[PyYAML](case-studies/pyyaml/README.md) 约 1.26 倍，而它自带的 C 加载器在同一工作负载上快 5.3 倍；[networkx](case-studies/networkx/README.md) 改 5 行让 `nx.clustering` 比 3.7 发布版快 2.56 倍，而官方主干其实已经合并了同样的修复；完整工作负载的结果是"无法确定"
+- [x] 成绩卡，只用保存下来的证据生成
 - [ ] 录制与回放工具。Python 版已经做好，并在第 0 轮里当了裁判，但还没有发布到这里；JS/TS 和 Swift 版还没开始。在此之前由 agent 按 `SKILL.md` 里的做法现场编写记录器
+- [ ] 让判定在繁忙的机器上更灵敏，前提是先测出它的误报率
+- [ ] 在一个成熟的库上跑一轮原生档：这类库在同语言内的提速到 1.1 到 1.6 倍就到头了
 - [ ] 案例库加入更多项目，skill 每次改动后全库重跑
 
 欢迎提 issue 和 PR，尤其是在真实项目上的使用记录。

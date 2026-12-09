@@ -1,0 +1,3 @@
+Calls whose result differs from release 3.7, per function (AIM=1, seed 801, 4000 cases, exact comparison including dict key order):
+agent's version vs 3.7: average_clustering 0/2659, clustering 0/2695, generalized_degree 0/2702, iter 0/2637, transitivity 0/2669, triangles 0/2638
+main f07485f vs 3.7:    average_clustering 0/2659, clustering 0/2695, generalized_degree 200/2702, iter 336/2637, transitivity 0/2669, triangles 0/2638

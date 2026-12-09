@@ -1,0 +1,174 @@
+diff --git a/lib/yaml/parser.py b/lib/yaml/parser.py
+index 13a5995..7b68e43 100644
+--- a/lib/yaml/parser.py
++++ b/lib/yaml/parser.py
+@@ -99,9 +99,7 @@ class Parser:
+         if self.current_event is not None:
+             if not choices:
+                 return True
+-            for choice in choices:
+-                if isinstance(self.current_event, choice):
+-                    return True
++            return isinstance(self.current_event, choices)
+         return False
+ 
+     def peek_event(self):
+diff --git a/lib/yaml/reader.py b/lib/yaml/reader.py
+index 774b021..ca129fd 100644
+--- a/lib/yaml/reader.py
++++ b/lib/yaml/reader.py
+@@ -99,6 +99,16 @@ class Reader(object):
+     def forward(self, length=1):
+         if self.pointer+length+1 >= len(self.buffer):
+             self.update(length+1)
++        if length > 1:
++            # Printable text holds no line break and no BOM, so every character
++            # advances the column by one: move over the whole run at once.
++            end = self.pointer+length
++            if end <= len(self.buffer)  \
++                    and self.buffer[self.pointer:end].isprintable():
++                self.pointer = end
++                self.index += length
++                self.column += length
++                return
+         while length:
+             ch = self.buffer[self.pointer]
+             self.pointer += 1
+diff --git a/lib/yaml/scanner.py b/lib/yaml/scanner.py
+index de925b0..e6539e2 100644
+--- a/lib/yaml/scanner.py
++++ b/lib/yaml/scanner.py
+@@ -28,6 +28,20 @@ __all__ = ['Scanner', 'ScannerError']
+ 
+ from .error import MarkedYAMLError
+ from .tokens import *
++from .reader import Reader as _Reader
++
++import re as _re
++
++# Batched forms of the character loops below (private; see scan_to_next_token
++# and scan_plain, which keep the original loops as the fallback).
++_SPACES = _re.compile(' *')
++_SPACES_COMMENT = _re.compile(' *(?:#[^\0\r\n\x85\u2028\u2029]*)?')
++_PLAIN_BLOCK = _re.compile(
++        '[^\0 \t\r\n\x85\u2028\u2029:]*'
++        '(?::(?![\0 \t\r\n\x85\u2028\u2029])[^\0 \t\r\n\x85\u2028\u2029:]*)*')
++_PLAIN_FLOW = _re.compile(
++        '[^\0 \t\r\n\x85\u2028\u2029:,?\\[\\]{}]*'
++        '(?::(?![\0 \t\r\n\x85\u2028\u2029,\\[\\]{}])[^\0 \t\r\n\x85\u2028\u2029:,?\\[\\]{}]*)*')
+ 
+ class ScannerError(MarkedYAMLError):
+     pass
+@@ -117,9 +131,7 @@ class Scanner:
+         if self.tokens:
+             if not choices:
+                 return True
+-            for choice in choices:
+-                if isinstance(self.tokens[0], choice):
+-                    return True
++            return isinstance(self.tokens[0], choices)
+         return False
+ 
+     def peek_token(self):
+@@ -147,6 +159,9 @@ class Scanner:
+             return False
+         if not self.tokens:
+             return True
++        # No possible simple keys: nothing can go stale, nothing to wait for.
++        if not self.possible_simple_keys:
++            return
+         # The current token may be a potential simple key, so we
+         # need to look further.
+         self.stale_possible_simple_keys()
+@@ -771,13 +786,27 @@ class Scanner:
+ 
+         if self.index == 0 and self.peek() == '\uFEFF':
+             self.forward()
++        # With the whole input in the buffer (and the stock Reader), the spaces
++        # and the comment are skipped in one step instead of char by char.
++        cls = type(self)
++        fast = (cls.peek is _Reader.peek and cls.forward is _Reader.forward
++                and cls.update is _Reader.update and self.raw_buffer is None)
+         found = False
+         while not found:
+-            while self.peek() == ' ':
+-                self.forward()
+-            if self.peek() == '#':
+-                while self.peek() not in '\0\r\n\x85\u2028\u2029':
++            if fast:
++                start = self.pointer
++                end = _SPACES_COMMENT.match(self.buffer, start).end()
++                if end != start:
++                    self.pointer = end
++                    self.index += end-start
++                    # As in Reader.forward(): a BOM does not advance the column.
++                    self.column += end-start-self.buffer.count('\uFEFF', start, end)
++            else:
++                while self.peek() == ' ':
+                     self.forward()
++                if self.peek() == '#':
++                    while self.peek() not in '\0\r\n\x85\u2028\u2029':
++                        self.forward()
+             if self.scan_line_break():
+                 if not self.flow_level:
+                     self.allow_simple_key = True
+@@ -1282,19 +1311,28 @@ class Scanner:
+         #if indent == 0:
+         #    indent = 1
+         spaces = []
++        fast = type(self).peek is _Reader.peek
+         while True:
+             length = 0
+             if self.peek() == '#':
+                 break
+-            while True:
+-                ch = self.peek(length)
+-                if ch in '\0 \t\r\n\x85\u2028\u2029'    \
+-                        or (ch == ':' and
+-                                self.peek(length+1) in '\0 \t\r\n\x85\u2028\u2029'
+-                                      + (u',[]{}' if self.flow_level else u''))\
+-                        or (self.flow_level and ch in ',?[]{}'):
+-                    break
+-                length += 1
++            # Find the end of the chunk with one regexp match. A match that
++            # stops inside the buffer saw every character the loop below would
++            # peek at; otherwise use the loop (it may read more input).
++            end = fast and (_PLAIN_FLOW if self.flow_level else _PLAIN_BLOCK
++                    ).match(self.buffer, self.pointer).end()
++            if fast and end < len(self.buffer):
++                length = end-self.pointer
++            else:
++                while True:
++                    ch = self.peek(length)
++                    if ch in '\0 \t\r\n\x85\u2028\u2029'    \
++                            or (ch == ':' and
++                                    self.peek(length+1) in '\0 \t\r\n\x85\u2028\u2029'
++                                          + (u',[]{}' if self.flow_level else u''))\
++                            or (self.flow_level and ch in ',?[]{}'):
++                        break
++                    length += 1
+             if length == 0:
+                 break
+             self.allow_simple_key = False
+@@ -1327,9 +1365,20 @@ class Scanner:
+                     and self.peek(3) in '\0 \t\r\n\x85\u2028\u2029':
+                 return
+             breaks = []
++            cls = type(self)
++            fast = (cls.peek is _Reader.peek and cls.forward is _Reader.forward
++                    and cls.update is _Reader.update and self.raw_buffer is None)
+             while self.peek() in ' \r\n\x85\u2028\u2029':
+                 if self.peek() == ' ':
+-                    self.forward()
++                    if fast:
++                        # Whole input buffered: skip the run of spaces at once.
++                        start = self.pointer
++                        end = _SPACES.match(self.buffer, start).end()
++                        self.pointer = end
++                        self.index += end-start
++                        self.column += end-start
++                    else:
++                        self.forward()
+                 else:
+                     breaks.append(self.scan_line_break())
+                     prefix = self.prefix(3)

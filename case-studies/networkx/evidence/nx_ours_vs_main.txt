@@ -1,0 +1,6 @@
+3634/4000 identical (seed 801)
+first differing cases: [33, 60, 71, 119, 128, 129, 142, 143, 160, 169]
+3655/4000 identical (seed 802)
+first differing cases: [21, 29, 30, 42, 46, 48, 76, 91, 98, 108]
+3650/4000 identical (seed 803)
+first differing cases: [4, 20, 31, 44, 55, 57, 64, 115, 122, 129]

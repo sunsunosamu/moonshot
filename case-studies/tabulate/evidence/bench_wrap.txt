@@ -1,0 +1,5 @@
+baseline 2.365s -> new 0.288s, 8.98x (paired median of 9 rounds)
+noise band ±26.6% (baseline vs itself), new version change -90.3% to -85.0%
+machine: Darwin arm64, 10 cores, 2026-12-09
+output: identical
+verdict: faster

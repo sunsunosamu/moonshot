@@ -1,0 +1,5 @@
+tabulate.tabulate: 1097/1097 identical (400 recorded, 100 held out, 597 edge)
+4000/4000 identical (seed 701)
+4000/4000 identical (seed 702)
+4000/4000 identical (seed 711)
+4000/4000 identical (seed 712)

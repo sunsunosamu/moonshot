@@ -1,0 +1,6 @@
+baseline 1.518s -> new 1.431s, 1.05x (paired median of 9 rounds)
+noise band ±20.6% (baseline vs itself), new version change -25.6% to +17.9%
+note: the noise band is above 10%, so this machine is busy; smaller changes cannot be confirmed. Rerun when it is quiet.
+machine: Darwin arm64, 10 cores, 2026-12-09
+output: identical
+verdict: noise

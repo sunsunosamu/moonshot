@@ -1,0 +1,84 @@
+{
+  "project": "PyYAML 6.0.4 (pure-Python loader/dumper)",
+  "base_commit": "575f0e8",
+  "kept": [
+    {
+      "commit": "eb83ca0",
+      "summary": "Scanner token queue: skip simple-key bookkeeping in need_more_tokens when no key is pending; one isinstance call in check_token/check_event [speedup inconclusive: benchmark verdict noise]",
+      "lines_added": 5,
+      "lines_removed": 6
+    },
+    {
+      "commit": "3bac992",
+      "summary": "Scanner batching: skip spaces/comments and indentation in one step, find the end of a plain-scalar chunk with one regexp; original loops kept as fallback [speedup inconclusive: benchmark verdict noise]",
+      "lines_added": 62,
+      "lines_removed": 14
+    },
+    {
+      "commit": "de85e49",
+      "summary": "Guard for the scanner whitespace fast path: also require the stock Reader.update [speedup inconclusive: benchmark verdict noise]",
+      "lines_added": 2,
+      "lines_removed": 2
+    },
+    {
+      "commit": "8977389",
+      "summary": "Reader.forward(n): advance over a printable run in one step; per-character loop kept for everything else [speedup inconclusive: benchmark verdict noise]",
+      "lines_added": 10,
+      "lines_removed": 0
+    }
+  ],
+  "rolled_back": [],
+  "whole_app": {
+    "base_seconds": 4.881,
+    "new_seconds": 4.065,
+    "speedup": 1.2,
+    "noise_band_pct": 11.3,
+    "rounds": 15,
+    "verdict": "noise",
+    "evidence_file": "evidence/bench_03_final_whole_app_8977389.txt"
+  },
+  "replay": {
+    "cases_total": 1796,
+    "identical": 1796,
+    "held_out_total": 300,
+    "held_out_identical": 300,
+    "sources": [
+      "recorded on the baseline with replay.py (1500 calls: 577 seed texts incl. PyYAML test data and workload-shaped texts, 923 seeded mutants; 4 nondeterministic on the baseline set aside)",
+      "edge cases derived by replay.py derive (300)",
+      "fresh random after each change, seeds 91001-91004: 10000/10000 identical (counted separately from cases_total)",
+      "Reader.forward stressed alone: 454716 calls identical",
+      "subclass-override call counts: 4500/4500 runs identical"
+    ]
+  },
+  "planted_bug_caught": true,
+  "planted_bug_note": "A copy of the final code whose flow-context plain-scalar regexp no longer stops at '?' made replay.py check exit 2 (including a held-out case) and the fresh-random differential report 54 of 2500 cases different.",
+  "tests": {
+    "passed": 1287,
+    "failed": 0
+  },
+  "tier_estimates": {
+    "B": {
+      "estimated_speedup": "about 6x (3.6x at k=5, 8.5x at k=50); estimate, not measured",
+      "assumed_k": 15,
+      "share_p": 0.9,
+      "cost": "C or Rust toolchain, build step, one binary per platform and Python version, second implementation to maintain; error messages/marks and overriding subclasses must fall back to the Python code. Not attempted: needs approval."
+    },
+    "C": {
+      "estimated_speedup": "about 3x on a warm cache (3.4x by formula), 1.0x or slightly slower cold; estimate, not measured",
+      "basis": "content-addressed cache of load results across runs; load share 78% assumed 10x cheaper on a hit: 1/(0.22+0.78/10); the 19% dump share is not reusable",
+      "cost": "disk or memory, a deep copy per hit, stale answers if constructors/resolvers or the library change at runtime, no gain on unseen input. Not attempted: needs approval."
+    }
+  },
+  "bugs_found": [],
+  "unverified": [
+    "The speedup itself: every whole-app verdict is `noise`. Rerun `tools/bench_locked.py` on a quiet machine before claiming any number.",
+    "Per-change whole-app speedups: both per-change runs were `noise` with bands of ±68% and ±23% (machine busy, and my own replay jobs overlapped runs 0 and 1).",
+    "Why 4 of the 1500 recorded cases are nondeterministic on the baseline itself: not investigated (probably `set` ordering under hash randomization); they were set aside, not compared.",
+    "Subclasses that override `stale_possible_simple_keys` or `next_possible_simple_key`: not replayed; they see fewer calls after change 1 (see output table).",
+    "File-like input larger than one 4096-character read: covered only through the small-chunk stream modes (7 characters / 5 bytes per read) and `StringIO`/`BytesIO` of small texts, not with real multi-megabyte files.",
+    "Speed for file-like streams: not benchmarked. The whitespace fast paths are off for them until EOF has been read, so the gain there is smaller than for str/bytes input.",
+    "Other Python versions, other machines, and the LibYAML (C) path: not run. Only CPython 3.12 on this arm64 Mac.",
+    "Tier B and C figures are estimates from the profile shares and an assumed k; nothing was built or measured."
+  ],
+  "minutes_spent": 33
+}

@@ -24,6 +24,8 @@ The exaggeration is there to push you past small fixes and make you rethink the 
 
 Before changing anything, pin the current version: note the commit, and keep an untouched copy with `git worktree add <temp dir> HEAD` (outside git, copy the directory; if the working tree has uncommitted changes, ask the user first). It has two uses: it is the **answer key** for replay and the **A** side of benchmarks. Never modify it afterwards. Clean it up at the end.
 
+Freeze the version the user actually runs. If that is a release of a project someone else maintains, the default branch may already be months ahead of it: ① step 4 checks that before any code changes.
+
 ### 2. Differential replay: prove "behavior unchanged"
 
 Before rewriting a function (optimizing, merging, replacing), collect cases first. Every expected answer comes **from running the baseline**, never from your own reasoning:
@@ -40,11 +42,11 @@ For Python, use `<skill dir>/scripts/replay.py` when it is present: `record` on 
 Rules:
 
 - **Hold out.** Move every 5th recorded case somewhere the implementer cannot see (outside the working directory), used only at acceptance. When a held-out case fails, report only "case N does not match" without values, or the answer leaks. If subagents are available, hand "write the implementation" to a subagent that only gets the visible cases, and do the acceptance yourself; if not, the "fresh random" source plays the same role.
-- **Write down what "same" means first:** return value, exception type raised, in-place mutation of arguments, whether output order is part of the contract. Floats default to bit-identical (-0.0 ≠ 0.0, NaN vs NaN counts as the same).
-- **Prove the harness can fail.** Before trusting a pass, plant one deliberate bug in a copy of the new code and confirm the replay reports it. Read the counts too: "0 calls seen", "0 cases", or most calls skipped means nothing was verified, whatever the exit code says.
-- **Replay the baseline against its own cases first.** A case whose answer changes between two runs of the same code is nondeterministic: set it aside and say how many there were.
+- **Write down what "same" means first:** return value, exception type raised, in-place mutation of arguments, whether output order is part of the contract. Floats default to bit-identical (-0.0 ≠ 0.0, NaN vs NaN counts as the same). For a class that can be subclassed, the calls it makes to overridable methods are behavior too: a shortcut that skips them, or that reads an internal attribute where the old code used the public accessor, changes results for a subclass. Take the shortcut only for the stock class (an exact type check) and fall back for everything else.
+- **Prove the harness can fail.** Before trusting a pass, plant a deliberate bug in a copy of the new code, one for each path you changed, and confirm the replay reports every one. Read the counts too: "0 calls seen", "0 cases", or most calls skipped means nothing was verified, whatever the exit code says.
+- **Replay the baseline against its own cases first.** Pin what can be pinned on both sides (hash seed, random seed, clock, locale) and say what you pinned. A case whose answer still changes between two runs of the same code is nondeterministic: set it aside, say how many there were, and list the cause under bugs found.
 - **Flip the options, not only the data.** Derive cases by changing each optional argument and mode the function accepts. A workload rarely exercises them, and a rewrite often gets exactly those wrong.
-- **Aim cases at the code you changed.** When the change is a fast path or a special case with a fallback, most general inputs take the fallback and prove nothing about the new code. Generate inputs that satisfy the fast path's conditions, and report what share of all cases reached it.
+- **Aim cases at the code you changed.** When the change is a fast path or a special case with a fallback, most general inputs take the fallback and prove nothing about the new code. Generate inputs that satisfy the fast path's conditions, and report what share of all cases reached it. In one case study, 4,000 general cases let a planted bug through that aimed cases caught.
 - **Stress each reimplemented primitive alone.** If the new code reimplements something the old code got from the language or a library (number formatting or parsing, string width, whitespace and case rules, integer range, sort order), compare the two directly on 100,000 or more random values plus the ties and boundaries.
 - **Functions that cannot be replayed** (I/O, randomness, time, global state): first extract the pure logic into its own function and replay that; if it cannot be extracted, mark the report "equivalence unproven, tests pass only".
 - **Evidence expires.** If a recorded function changed in the baseline, record again; if the implementation changed after passing replay, replay again.
@@ -61,17 +63,24 @@ python3 <skill dir>/scripts/bench.py --base '<command that runs the app in the b
 Each round it runs three times: the baseline, the baseline again (A/A control), and the new version, in rotating order so drift is spread evenly. How much the baseline varies against itself is the noise band. Only when the new version's change lies entirely outside the noise band is the verdict `faster` or `slower`; otherwise it is `noise`. It also compares stdout: if the baseline prints the same thing every run and the new version differs, the verdict is `output_mismatch`.
 
 - Use the workload the user normally runs the app with (a representative workload), not the test suite. For services, first write a fixed request script that exits on its own.
-- Before starting, run the baseline against itself once; the result should be `noise`. If the noise band is above 10%, fix the measurement setup first (bigger workload, more rounds, stop other processes), or none of the later numbers mean anything.
-- `noise`: does not count as a result. `slower` or `output_mismatch`: roll back this step.
-- A function that takes only a few microseconds per call cannot be measured reliably (it is on the order of reading the clock): put it in a loop that runs for 100ms or more before measuring.
+- Before starting, run the baseline against itself once; the result should be `noise`. If the noise band is above 10%, fix the measurement setup first (bigger workload, stop other processes), or none of the later numbers mean anything. If it cannot be fixed (a shared or busy machine), say so in the report and expect only large changes to be provable: more rounds make the noise band steadier, not narrower.
+- **Function driver.** A function that takes microseconds per call cannot be timed directly (it is on the order of reading the clock). Write a driver: a script that calls that one function in a loop for 100ms or more per run, on inputs taken from the workload. Write it before you change the function, and check it against the baseline like any workload. A driver proves a function-level result, never a whole-workload one.
 - A profiler inflates the cost of small functions, and fewer calls in a profile is not a speedup. Use it to find hot spots, and confirm results with a benchmark without the profiler.
-- Report every run, not the best one. If the noise band widens between runs, the machine got busier: say so, and rerun when it is quiet.
+- Run nothing else of your own while a benchmark runs: no replay, no tests, no second benchmark.
+- Report every run, not the best one. Decide which run you will quote before you rerun. When runs disagree, quote the one with the narrowest noise band and list the others. A direction that repeats across runs is a reason to rerun on a quiet machine, not a proof.
 - Report speedups together with the machine (the script prints OS, core count, and date): gains from parallelism vary with core count.
 
 ### 4. One reversible step at a time, and know when to stop
 
 - With the user's agreement, work on a separate branch, one commit per change, so any step can be undone on its own.
-- Each change goes through "replay → benchmark → keep or roll back" before the next one starts.
+- Each change goes through "replay → benchmark → keep or roll back" before the next one starts:
+
+  | Benchmark verdict | What to do |
+  |---|---|
+  | `faster` | Keep the change |
+  | `slower` or `output_mismatch` | Roll it back |
+  | `noise` | Not a result. Keep the change only if its function driver says `faster`, and report it as a function-level result with the whole-workload verdict beside it. Otherwise roll it back and save the patch: unproven speed is not worth the diff |
+
 - At most 3 attempts per target. A version that is correct but slower is not kept; if no version is both correct and faster, restore the original.
 - After two candidates in a row come back `noise`, stop and report instead of forcing it. For ①, that report includes the estimate for the next tier.
 
@@ -105,8 +114,12 @@ Each round it runs three times: the baseline, the baseline again (A/A control), 
 
    - Skip anything under 2% of the run; the difference would not be visible.
    - High total share but low self share: the time is spent in a database, the network, or a third-party library. Changing the function body will not help; only making fewer calls will (batching, caching, concurrency, removing N+1).
-   - The sum of the optimizable p values is the ceiling **of the tier you are in** (step 4), not of the program. To make the whole thing 1000x faster, the hot spots must account for 99.9% of the time.
-4. **Climb the tiers in order, and price the next one before you stop.**
+   - The sum of the optimizable p values is the ceiling **of the tier you are in** (step 5), not of the program. To make the whole thing 1000x faster, the hot spots must account for 99.9% of the time.
+   - **Hold the ceiling against the noise band before changing anything.** A ceiling of 1.10x is a 9% change, and a ±15% noise band cannot confirm it. When the largest gain the table allows is inside the noise band, tier A cannot give a provable whole-workload result on this machine: tell the user now, not after the work. What is still worth doing: a function-level result for a function users call directly, step 4, and the estimates for tiers B and C. A flat profile is a finding, not a failure, and it is the normal state of a mature library.
+4. **See what already exists before you write anything.**
+   - **Upstream.** If the hot code belongs to a project someone else maintains, compare the hot files with its default branch and search its merged and open pull requests. A fix that is already merged is the cheapest speedup there is: measure it, report it as "upgrade or backport", and do not present it as yours.
+   - **A native path.** An optional C extension, an accelerated class, or a compiled backend that the workload does not use (details under tier B).
+5. **Climb the tiers in order, and price the next one before you stop.**
 
    | Tier | What changes | What it costs the user |
    |---|---|---|
@@ -117,10 +130,10 @@ Each round it runs three times: the baseline, the baseline again (A/A control), 
    - Tier A always comes first. It is the cheapest, and waste that gets ported to native code is still waste.
    - Constant-factor tuning in an interpreted language comes last. It rarely clears the noise band.
    - Tier C never removes a feature or changes a result; removing features is a separate decision under ②. Its own risk is a stale answer, so replay must include "change the input, then ask again": a stale answer is a mismatch.
-   - When tier A runs out, do not report "this is the ceiling". Report the tier A result **and** an estimate for tiers B and C, so the user can choose. For tier B: if p is the share of the run inside the code that would move, and that code gets k times faster, the whole run gets 1/((1−p) + p/k) times faster. Interpreter-bound code on plain data often gains k = 5 to 50. Say which k you assumed, and label the figure an estimate.
-5. **Start from the outermost loop you can change.** The further out the optimization boundary, the fewer boundary crossings: one batched call beats a million single calls, whether for caching, batched I/O, or a native port. Inner functions covered by an outer change do not need separate work.
-6. For each change: differential replay → A/A benchmark → keep or roll back.
-7. Output table: `tier | change | function speedup | whole-app speedup | noise band | replay (passed/total, of which held out) | cost and risk`. Report both the function and the whole-app speedup: a function 11x faster while the app is only 3x faster is common.
+   - When tier A runs out, do not report "this is the ceiling". Report the tier A result **and** an estimate for tiers B and C, so the user can choose. For tier B: if p is the share of the run inside the code that would move, and that code gets k times faster, the whole run gets 1/((1−p) + p/k) times faster. Interpreter-bound code on plain data often gains k = 5 to 50. Give the figure for a low and a high k as well as the one you assumed, and label them all estimates.
+6. **Start from the outermost loop you can change.** The further out the optimization boundary, the fewer boundary crossings: one batched call beats a million single calls, whether for caching, batched I/O, or a native port. Inner functions covered by an outer change do not need separate work.
+7. For each change: differential replay → A/A benchmark → keep or roll back.
+8. Output table: `tier | change | function speedup | whole-app speedup | noise band | replay (passed/total, of which held out) | cost and risk`. Report both the function and the whole-app speedup: a function 11x faster while the app is only 3x faster is common. State each speedup at the level where it was proven: "`f` is 2.5x faster; the whole workload is unchanged within noise" is a complete result.
 
 ### Tier B: a native fast path
 
@@ -129,6 +142,8 @@ Each round it runs three times: the baseline, the baseline again (A/A control), 
 - The time is in the program's own interpreted code, not in I/O, a database, or a library that is already native.
 - The hot inputs are plain data, or can be narrowed to plain data (see "Narrow fast path" below).
 - The project can ship a compiled artifact. Ask: which platforms, is there CI to build them, and must some users stay on a pure-source install?
+
+**Look for one that already exists.** Step 4 checks whether the project already ships a native path that the workload does not use. Switching to it is the cheapest tier B. Measure it instead of estimating, and replay it, because such paths often differ on error messages and edge cases.
 
 **Mechanics.** If fast-anything is installed, use its flow (scan → port → verify → enable): it profiles, records real calls, scaffolds and builds the crate, and swaps it in reversibly. Otherwise use the ecosystem's standard binding (PyO3, napi-rs, and so on). Either way, the design and the acceptance below are your job.
 
@@ -168,5 +183,13 @@ Count logical lines with `cloc` or `tokei`, before and after. Count test code se
 - Label each result with its evidence level: proven / replay identical (N cases, M of them held out) / tests pass only / inconclusive.
 - Attach the noise band and machine info to benchmark results.
 - How to undo each change on its own.
+- Before proposing a change upstream: repeat the check in ① step 4, read the project's contribution rules, including any on AI-written changes, and tell the user what they require. Opening the pull request is the user's decision.
 - For ①: the tier you stopped at, and the estimate and cost of each tier you did not climb.
+- For ①, end with the report card. Save the final benchmark, the replay check and the test run to files (`... | tee bench.txt`), then run:
+
+  ```bash
+  python3 <skill dir>/scripts/card.py --project '<name and version>' --bench bench.txt --replay replay.txt --tests tests.txt --change '<the change in one line>'
+  ```
+
+  Add `--what '<what was timed>'` when the benchmark timed one function and not the whole workload. Make the card from the run you decided to quote. It reads every number from those files and writes `card.svg` plus a text version. The big number appears only when the verdict is `faster`, every replayed case is identical, and no test failed; otherwise the card says what is missing. Show the user the text version and the path. Never type a number into a card or draw one yourself.
 - List bugs found but not fixed, and anything unverified, each separately.

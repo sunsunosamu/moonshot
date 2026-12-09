@@ -1,0 +1,76 @@
+{
+  "project": "networkx",
+  "base_commit": "49ca229",
+  "kept": [
+    {
+      "commit": "e08917a",
+      "summary": "cluster._triangles_and_degree_iter (used by clustering, average_clustering, transitivity, triangles(nodes=...), generalized_degree): intersect the neighbor set with the other node's adjacency keys view instead of rebuilding set(G[w]) - {w} for every (v, w) pair. Function-level A/A benchmark: faster, 2.27x on a driver that runs nx.clustering 8 times on the workload graph (noise band 22.1%, change -69.2% to -42.5%). Whole-app: noise.",
+      "lines_added": 4,
+      "lines_removed": 1
+    }
+  ],
+  "rolled_back": [
+    {
+      "summary": "betweenness._single_source_shortest_path_basic: iterate G._adj[v] instead of G[v] and merge the two dict lookups per edge (commit 4de57cd, reverted by 9e0703b; patch kept in nx-scratch/change2_betweenness.patch)",
+      "reason": "Correct but not proven faster. Replay was identical (12,012 visible and 15,912 held-out cases at 4de57cd, planted bug caught, full suite passed), but its function-level A/A benchmark came back noise: 1.10x paired median of 9 rounds, noise band 13.2%, change -18.8% to +4.9% (evidence/bench_03_change2_function_betweenness_x6.txt). My own acceptance replay and test run overlapped part of that benchmark. A whole-app run of both changes together was cancelled before it produced timings (bench_04)."
+    }
+  ],
+  "whole_app": {
+    "base_seconds": 2.808,
+    "new_seconds": 2.733,
+    "speedup": 1.06,
+    "noise_band_pct": 20.7,
+    "rounds": 15,
+    "verdict": "noise",
+    "evidence_file": "evidence/bench_06_FINAL_kept_whole_app_15rounds.txt"
+  },
+  "replay": {
+    "cases_total": 27924,
+    "identical": 27924,
+    "held_out_total": 15912,
+    "held_out_identical": 15912,
+    "sources": [
+      "Seeded synthetic graphs, answers recorded in a separate process importing nx-baseline (nx-scratch/diffharness.py): 308 visible graphs (seeds 1000-1299 small, 5000-5007 big), 12,012 cases",
+      "Fresh random held-out: 408 graphs from seeds drawn from /dev/urandom after the final code was committed (7149904-7150303 small, 7150904-7150911 big), with a fresh PYTHONHASHSEED, 15,912 cases",
+      "Options flipped: 38 (function, options) specs per graph plus one case for the graph after the calls; 16 specs reach the kept change (triangles, clustering, average_clustering, transitivity, generalized_degree with nodes=None / one node / list / absent node / weight / count_zeros)",
+      "Graph classes Graph, DiGraph, MultiGraph, MultiDiGraph; int, str, tuple, mixed, float, big-int labels; self-loops, isolated nodes, empty graphs, duplicate edges, int / float / partial / zero weights; subgraph_view, reverse and to_undirected views",
+      "Extra aimed check, not in the counts: 9,600 cases on G.subgraph, edge-filtered subgraph_view and edge_subgraph views, one sha256 identical on both trees (evidence/replay_07_views_extra_FINAL_HEAD.txt)",
+      "Primitive stress, not in the counts: 600,000 random (set, dict, node) triples, old expression vs new expression, 0 differ",
+      "Real workload calls: the workload's sha256 output was identical in every benchmark run (16,000-node graph)",
+      "Reach: the changed line ran in 2,089 of the 6,400 held-out small cases that call a cluster function (33%); the rest raise first (multigraph, directed) or take the unchanged weight= path or have nothing to iterate. The other 22 specs per graph exercise betweenness code that is back to the baseline after the rollback."
+    ]
+  },
+  "planted_bug_caught": true,
+  "planted_bug_note": "A copy of the final code with the self-loop correction '- (w in G_adj[w])' removed (nx-scratch/planted) was reported as 369 mismatches out of 11,700 visible cases, and changed the hash of the extra view check.",
+  "tests": {
+    "passed": 9066,
+    "failed": 0
+  },
+  "tier_estimates": {
+    "B": {
+      "estimated_speedup": 2.0,
+      "assumed_k": 5,
+      "share_p": 0.64,
+      "cost": "Not approved, not built. Estimate only: 1/((1-0.64)+0.64/5) = 2.0x if louvain, betweenness and dijkstra move to native code (1.7x at k=3, 2.4x at k=10, 2.8x at k=infinity). k is at the low end because inputs are graph objects, not plain data: the adjacency must be flattened in dict order and results rebuilt in the same order, and louvain must keep its float additions in order. Cost: a Rust toolchain and build step, wheels for every platform, a second implementation of three algorithms to maintain, and networkx stops being a pure-Python install."
+    },
+    "C": {
+      "estimated_speedup": 4.2,
+      "basis": "Not approved, not built. Estimate only, and only for a repeated run on an identical graph: a cross-run result cache keyed by a content hash of the graph and arguments would leave import (0.39 s), graph construction (0.22 s) and about 0.15 s of hashing and loading, 0.76 s against 3.23 s. A first run or a changed graph gains nothing (1.0x, slightly slower). Separately, not a code change: this environment sets PYTHONDONTWRITEBYTECODE=1, so 316 source files are compiled on every run; with .pyc files import would drop by an estimated 0.2 s (about 6%).",
+      "cost": "Results can go stale if the key misses anything the result depends on, disk space for the cache, a graph hash on every call, a structural change to how results are produced."
+    }
+  },
+  "bugs_found": [
+    "Pre-existing in the baseline, not fixed: some results depend on the per-process str hash seed. With PYTHONHASHSEED unset, 204 of 11,400 recorded cases (and 3 of 304 in the big set) changed between two runs of the unmodified baseline: key order of the Counters from generalized_degree, low bits of weighted clustering, edge order and low bits of edge_betweenness_centrality (and its subset form) and group_betweenness_centrality. The 43 mismatches I looked at (the harness printed the first 40 and 3) were all on graphs with str-containing node labels, some of them to_undirected(as_view=True) views. With PYTHONHASHSEED pinned all cases are stable. Evidence: evidence/replay_02_baseline_self_check_hash_randomized.txt"
+  ],
+  "unverified": [
+    "The whole-app speedup of the kept change is not proven: three whole-app runs gave 1.08x (band 33.8%), 1.06x (band 19.4%) and 1.06x (band 20.7%), all verdict noise. Expected effect from the step profile is about 7%, far inside this machine's noise band today.",
+    "No baseline-vs-baseline run got under the skill's 10% noise-band limit (24.2% at the start); the machine was shared and I could not quiet it.",
+    "Graph subclasses that override __getitem__ or adj so that G[w] differs from G._adj[w]: the kept change reads G._adj, as networkx's own Dijkstra and BFS already do. Not tested.",
+    "Cases that depend on str hash order were compared under pinned PYTHONHASHSEED values only (0 for visible cases, one fresh value for held-out), not across many hash seeds.",
+    "Harness graphs have at most 150 nodes; larger inputs were checked only through the workload's own output hash (16,000 nodes).",
+    "Tier B and C figures are estimates; nothing was built. Shares in the ceiling table come from min-of-5 per-step timings on a loaded machine.",
+    "The rolled-back betweenness change may be a real gain of about 10% on that function; it was not re-measured on a quiet machine.",
+    "REPORT.md is not on disk: the harness refused to let this agent write a report .md file. Its full text is in the final message instead."
+  ],
+  "minutes_spent": 36
+}
