@@ -31,7 +31,7 @@
 
 | 目标 | agent 怎么做 | 什么才算数 |
 |---|---|---|
-| **① 提速** | profile 找热点，先按 Amdahl 定律算出上限，再从最外层循环下手 | 回放一致，且基准结果超出噪声带 |
+| **① 提速** | profile 找热点，先按 Amdahl 定律算出上限。先在原语言里改算法，再把原生（Rust）快速通道作为备选方案报价，由你批准 | 回放一致，且基准结果超出噪声带 |
 | **② 瘦身** | 清理死代码、重复实现、自造的轮子、过度抽象 | 测试全过，改写过的函数回放一致。删功能只列清单，由人决定 |
 | **③ bug → 属性测试** | 翻 git 历史，把每个修过的 bug 推广成一条普遍规律 | 撤掉当年的修复后，测试必须失败 |
 | **④ 不变量** | 把注释和断言里的"总是 / 绝不"写成可判定的陈述 | 类型保证、形式化证明或反例。只有测试支持的，标"未证明" |
@@ -89,16 +89,18 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 
 新开一个 Claude Code 会话，输入 `/moonshot`，或者直接说"让这个项目快很多""给代码库瘦身"。没有点名目标时，它会先评估四项的现状，等你选一个再动手。
 
-完整的规则在 [`SKILL.md`](SKILL.md) 里（英文），中文版在 [`SKILL.zh-CN.md`](SKILL.zh-CN.md)，一共一百多行，建议读一遍。
+完整的规则在 [`SKILL.md`](SKILL.md) 里（英文），中文版在 [`SKILL.zh-CN.md`](SKILL.zh-CN.md)，各约 170 行，建议读一遍。
 
 ## 现状与路线图
 
-这是第一个版本，实话实说：
+实话实说：
 
 - [x] 四个目标的执行方法，以及共用的证据机制
 - [x] A/A 基准脚本，各种判定都已实测
-- [ ] 录制与回放工具（Python、JS/TS、Swift）。目前由 agent 按 `SKILL.md` 里的做法现场编写
-- [x] 在真实项目上完整跑一遍，并公布结果：[python-tabulate，约 1.4 倍](case-studies/tabulate/README.md)
+- [x] 在真实项目上完整跑一遍，并公布结果：[python-tabulate](case-studies/tabulate/README.md)。只改 5 行 Python 快 1.46 倍，加上原生快速通道快 7.9 倍，两者的输出都逐字节一致
+- [x] 在同一个项目上和 fast-anything 做第 0 轮对比，以及它让 skill 改了什么：[案例库方案和记分板](docs/corpus-plan.md)
+- [ ] 录制与回放工具。Python 版已经做好，并在第 0 轮里当了裁判，但还没有发布到这里；JS/TS 和 Swift 版还没开始。在此之前由 agent 按 `SKILL.md` 里的做法现场编写记录器
+- [ ] 案例库加入更多项目，skill 每次改动后全库重跑
 
 欢迎提 issue 和 PR，尤其是在真实项目上的使用记录。
 
@@ -106,7 +108,7 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 
 灵感来自土豆姐 [lauren](https://github.com/poteto)（X 上的 [@poteto](https://x.com/poteto)）。她在[那条帖子](https://x.com/poteto/status/2126754224843473374)里说提示词应该带点妄想，并列出了这个 skill 围绕的四个目标。她的原文是提速 100 倍，我们把它调到了 1000 倍。moonshot 想做的，是保留这份野心，再补上能支撑它的证据。
 
-证据机制借鉴自 [fast-anything](https://github.com/EL4CTEO/fast-anything)：录制真实调用再回放、留出用例、A/A 噪声对照、跳过占比不到 2% 的函数，这些做法都来自它。如果你的热点是确定性的纯函数，直接用它把那一段移植到 Rust 会更合适。
+证据机制借鉴自 [fast-anything](https://github.com/EL4CTEO/fast-anything)：录制真实调用再回放、留出用例、A/A 噪声对照、跳过占比不到 2% 的函数，这些做法都来自它。做原生档时，装了 fast-anything 的话 moonshot 就用它的流程，再加上自己的验收检查。
 
 由 [sunsunosamu](https://github.com/sunsunosamu) 与 Claude 合作完成。
 

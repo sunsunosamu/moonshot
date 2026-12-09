@@ -2,7 +2,12 @@
 import importlib.util, random, sys, math, datetime as dt
 def load(name, path):
     s = importlib.util.spec_from_file_location(name, path + "/tabulate/__init__.py"); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
-old, new = load("t_old", sys.argv[1]), load("t_new", sys.argv[2])
+old = load("t_old", sys.argv[1])
+if sys.argv[2].startswith("import:"):  # import normally, so an installed shim (e.g. a Rust port) is active
+    sys.path.insert(0, sys.argv[2][len("import:"):]); import tabulate as new
+    print("candidate tabulate():", type(new.tabulate).__name__)
+else:
+    new = load("t_new", sys.argv[2])
 seed, n = int(sys.argv[3]), int(sys.argv[4])
 r = random.Random(seed)
 EDGE = [None, "", " ", "0", "-0", "-0.0", 0, -0.0, 1.0, float("nan"), float("inf"), "inf", "NaN", "1e23456", "1,000", "1,0000",

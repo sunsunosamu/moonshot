@@ -6,6 +6,8 @@ Moonshot's goal ③ (faster), run on a real project: [python-tabulate](https://g
 
 Nowhere near 1000x. The skill is supposed to report exactly that.
 
+**Follow-up (round 0):** the same project was then given to fast-anything. A native fast path in Rust reached 7.9x, and moonshot's checks found two bugs in it that the porting tool's own verify had passed. That round changed the skill. See [Round 0](#round-0-a-native-fast-path) below.
+
 ## Setup
 
 - **Baseline:** an untouched `git worktree` at `268615a`, used as both the answer key and the control group.
@@ -53,8 +55,58 @@ The median gain is steady at 1.39–1.45x, and the three runs taken while the ma
 ## Limits of this result
 
 - **Depends on string columns:** the gain comes from columns that contain text. A table that is entirely numbers still scans every cell and gets essentially nothing.
-- **Remaining cost:** decimal alignment (`_afterpoint`) re-parses every formatted cell, and row assembly adds more. Even if those halved, Amdahl's law caps the whole-app gain near the noise band on this machine, so the run stopped there instead of forcing it.
+- **Remaining cost:** decimal alignment (`_afterpoint`) re-parses every formatted cell, and row assembly adds more. Even if those halved, Amdahl's law caps the whole-app gain near the noise band on this machine, so the run stopped there instead of forcing it. That was the ceiling of same-language changes only. The run should also have priced a native port, and did not; round 0 below shows what that left on the table.
 - **One workload, one machine:** other table shapes, Python versions and machines will give different numbers.
+
+## Round 0: a native fast path
+
+After the run above, the same commit and workload went to [fast-anything](https://github.com/EL4CTEO/fast-anything) 1.8.1, which ports hot functions to Rust. Scoring used the same referee for both tools. The full scoreboard and protocol are in [docs/corpus-plan.md](../../docs/corpus-plan.md).
+
+| Version | Whole app | Noise band | Project tests | What it costs |
+|---|---|---|---|---|
+| moonshot, same-language change | 1.46x | ±14.0% | 366 passed | 5 lines of Python |
+| fast-anything port, as enabled by the tool | 7.95x | ±14.8% | 365 passed, **1 failed** | 675 lines of Rust, a Rust toolchain, a 608 KB binary |
+| The same port behind a Python wrapper | 7.93x | ±4.9% | 366 passed | The above, plus a short Python wrapper |
+
+All three print the same output hash as the baseline. Each row is 9 paired rounds on the same machine.
+
+**How the port is built** ([lib.rs](fast-anything-port/lib.rs)):
+
+- **Narrow fast path:** a list of equal-length rows whose cells are exact None, bool, int, float or str; headers as a list of strings; 14 of the table formats; every other option at its default.
+- **Complete fallback:** anything else calls the original Python `tabulate`, which the Rust module captures when it is imported.
+- **Borrowed semantics:** how a numeric-looking string parses, and the display width of non-ASCII text, are asked of the original helpers and cached per distinct string.
+- **Algorithm first:** the port keeps the early exit from the 5-line change. Waste ported to Rust is still waste.
+
+**The failing test** was `test_tabulate_signature`, which asserts that `tabulate` is a Python function with a given signature. The tool's swap replaces it with a builtin. Wrapping the native function restores it:
+
+```python
+_python_tabulate = tabulate
+
+@functools.wraps(_python_tabulate)
+def tabulate(*args, **kwargs):
+    return _native_tabulate(*args, **kwargs)
+```
+
+The wrapper's cost was inside the noise band (0.97x against the unwrapped port, ±9.6%).
+
+**Two bugs passed the tool's own verify** (106/106) and were caught afterwards:
+
+| Bug | Share of inputs | Caught by | Missed by |
+|---|---|---|---|
+| A cell containing a tab gives `wcwidth.wcswidth` = -1. Python carries the negative width into the line drawing; the port clamped it to 0 | About 0.2% of fast-path inputs | [diff_fast.py](diff_fast.py): random tables restricted to what the fast path accepts | The tool's verify, 15,000 general random tables, and 1,097 replayed cases recorded on the original |
+| `repr` of some 17-digit floats: when two shortest strings both round-trip, Python picks the one closest to the exact value, and Rust's shortest formatting sometimes picked the other | 26 of about 207,000 random floats | A direct stress test of the float formatter against Python | Everything else |
+
+Only 210 of the 1,097 general referee cases (19%) took the Rust path at all. The rest exercised the fallback, which is the original code, so they could not fail.
+
+After both fixes, on fresh seeds: 20,000 general and 28,000 fast-path random tables identical (8,000 of each through the wrapper), 1,097 replayed cases identical, and 414,932 floats formatted identically.
+
+**Amdahl check:** by the tool's own measurement the port made each `tabulate()` call 13x to 15x faster, and `tabulate()` is about 96% of the run. That predicts roughly 9x for the whole app. The measured figure was 7.95x.
+
+**What this changed in the skill:**
+
+1. Speed work is now a ladder of tiers: same-language changes, then a native fast path, then not doing the work. The agent must price the next tier before it stops.
+2. A native port follows fixed design rules: narrow fast path, complete fallback, borrowed semantics, a host-language wrapper, one switch to turn it off.
+3. Replay must be aimed at the changed code, each reimplemented primitive must be stressed alone, and the harness must be shown to fail on a planted bug.
 
 ## Reproduce
 

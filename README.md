@@ -31,7 +31,7 @@ Out-of-reach goals also tempt an agent to fake the result: delete tests to "shri
 
 | Goal | What the agent does | What counts |
 |---|---|---|
-| **① Faster** | Profiles for hot spots, computes the ceiling with Amdahl's law first, then starts from the outermost loop | The replay matches, and the benchmark result is outside the noise band |
+| **① Faster** | Profiles for hot spots and computes the ceiling with Amdahl's law first. Fixes the algorithm in the same language, then prices a native (Rust) fast path as an option you approve | The replay matches, and the benchmark result is outside the noise band |
 | **② Smaller** | Removes dead code, duplicate implementations, hand-rolled replacements for the standard library, needless abstraction | All tests pass and every rewritten function replays identically. Removing a feature is only proposed; a person decides |
 | **③ Bug → property test** | Walks the git history and generalizes each fixed bug into a property | With the original fix reverted, the test must fail |
 | **④ Invariants** | Turns each "always" and "never" in comments and assertions into a checkable statement | A type guarantee, a formal proof, or a counterexample. Anything backed only by tests is labeled "unproven" |
@@ -89,16 +89,18 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 
 Start a new Claude Code session and type `/moonshot`. If you do not name a goal, it assesses all four first and waits for you to pick one.
 
-The full rules are in [`SKILL.md`](SKILL.md), about 120 lines. Worth a read. A Chinese version is in [`SKILL.zh-CN.md`](SKILL.zh-CN.md).
+The full rules are in [`SKILL.md`](SKILL.md), about 170 lines. Worth a read. A Chinese version is in [`SKILL.zh-CN.md`](SKILL.zh-CN.md).
 
 ## Status and roadmap
 
-This is the first version, stated plainly:
+Stated plainly:
 
 - [x] How to pursue each of the four goals, and the shared evidence loop
 - [x] The A/A benchmark script, with every verdict exercised
-- [ ] Record-and-replay tools (Python, JS/TS, Swift). For now the agent writes them on the spot, following `SKILL.md`
-- [x] A full run on a real project, with published results: [python-tabulate, about 1.4x](case-studies/tabulate/README.md)
+- [x] A full run on a real project, with published results: [python-tabulate](case-studies/tabulate/README.md). 1.46x from a 5-line change in Python, 7.9x with a native fast path, output byte-for-byte identical in both
+- [x] Round 0 against fast-anything on the same project, and what it changed in the skill: [corpus plan and scoreboard](docs/corpus-plan.md)
+- [ ] Record-and-replay tools. The Python one exists and served as the referee in round 0, but it is not published here yet; JS/TS and Swift are not started. Until then the agent writes a recorder on the spot, following `SKILL.md`
+- [ ] More projects in the corpus, rerun after every change to the skill
 
 Issues and pull requests are welcome, especially reports from real projects.
 
@@ -106,7 +108,7 @@ Issues and pull requests are welcome, especially reports from real projects.
 
 The idea comes from [lauren](https://github.com/poteto) ([@poteto](https://x.com/poteto) on X). [Her post](https://x.com/poteto/status/2126754224843473374) argued that prompts should feel a little delusional, and listed the four goals this skill is built around. Her original said 100x; we turned it up to 1000x. moonshot is our attempt to keep that ambition and add the evidence to back it.
 
-The evidence loop is adapted from [fast-anything](https://github.com/EL4CTEO/fast-anything): recording real calls and replaying them, held-out cases, the A/A noise control, and skipping functions under 2% of the run all come from it. If your hot spot is a deterministic pure function, porting that one piece to Rust with fast-anything is the better tool.
+The evidence loop is adapted from [fast-anything](https://github.com/EL4CTEO/fast-anything): recording real calls and replaying them, held-out cases, the A/A noise control, and skipping functions under 2% of the run all come from it. For the native tier, moonshot uses fast-anything's flow when it is installed, and adds its own acceptance checks on top.
 
 Built by [sunsunosamu](https://github.com/sunsunosamu) with Claude.
 
