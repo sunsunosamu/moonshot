@@ -1,0 +1,36 @@
+# Differential replay: same inputs through baseline and candidate tabulate; outputs must match exactly.
+import importlib.util, random, sys, math, datetime as dt
+def load(name, path):
+    s = importlib.util.spec_from_file_location(name, path + "/tabulate/__init__.py"); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); return m
+old, new = load("t_old", sys.argv[1]), load("t_new", sys.argv[2])
+seed, n = int(sys.argv[3]), int(sys.argv[4])
+r = random.Random(seed)
+EDGE = [None, "", " ", "0", "-0", "-0.0", 0, -0.0, 1.0, float("nan"), float("inf"), "inf", "NaN", "1e23456", "1,000", "1,0000",
+        "1,000.5", "+3", "True", "False", True, False, b"bytes", b"12", "\x1b[31m42\x1b[0m", "|pipe|", "a&b%c$d#e_f{g}h~i^j\\k",
+        "日本語", "γάμμα", "é", "😀", "line\nbreak", "\t", 10**30, -1, 3.14159, dt.date(2020, 1, 2), "0x1F", "1_000", " 5 "]
+def cell():
+    k = r.random()
+    if k < .35: return r.choice(EDGE)
+    if k < .55: return r.randint(-10**9, 10**9)
+    if k < .7: return r.uniform(-1e6, 1e6)
+    if k < .85: return "".join(r.choice("abc|&$_ 019.,-éx日") for _ in range(r.randint(0, 9)))
+    return str(r.choice([r.randint(-999, 999), round(r.uniform(-99, 99), r.randint(0, 4))]))
+def col_cell(kind):  # homogeneous columns too, so numeric/bool paths get exercised
+    return {0: cell, 1: lambda: r.randint(-10**6, 10**6), 2: lambda: r.uniform(-1e3, 1e3), 3: lambda: r.choice([True, False, None]),
+            4: lambda: str(r.randint(-99, 99))}[kind]()
+def run(m, *a, **k):
+    try: return ("ok", m.tabulate(*a, **k))
+    except Exception as e: return ("err", type(e).__name__)
+bad = 0
+for i in range(n):
+    ncol = r.randint(1, 6); kinds = [r.choice([0, 0, 1, 2, 3, 4]) for _ in range(ncol)]
+    rows = [[col_cell(kd) for kd in kinds] for _ in range(r.randint(0, 12))]
+    fmt = r.choice(old.tabulate_formats)
+    kw = r.choice([{}, {"headers": "firstrow"}, {"headers": [f"h{j}" for j in range(ncol)]}, {"floatfmt": ".2f"}, {"numalign": "center"},
+                   {"disable_numparse": True}, {"missingval": "?"}, {"showindex": True}, {"maxcolwidths": 5}])
+    a, b = run(old, rows, tablefmt=fmt, **kw), run(new, rows, tablefmt=fmt, **kw)
+    if a != b:
+        bad += 1
+        if bad <= 3: print("MISMATCH", fmt, kw, rows[:2], a[1][:80], b[1][:80])
+print(f"{n - bad}/{n} identical (seed {seed})")
+sys.exit(1 if bad else 0)

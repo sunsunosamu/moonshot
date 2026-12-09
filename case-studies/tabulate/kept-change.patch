@@ -1,0 +1,40 @@
+From 895083ec4d076363b19712daee8100dc381e266b Mon Sep 17 00:00:00 2001
+From: moonshot <m@local>
+Date: Tue, 8 Dec 2026 21:24:59 -0800
+Subject: [PATCH] column type: stop scanning once the column is str
+
+---
+ tabulate/__init__.py | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/tabulate/__init__.py b/tabulate/__init__.py
+index 12a2950..93be9f1 100644
+--- a/tabulate/__init__.py
++++ b/tabulate/__init__.py
+@@ -5,7 +5,7 @@ from collections.abc import Callable, Iterable, Sized
+ import dataclasses
+ from dataclasses import dataclass
+ from decimal import Decimal
+-from functools import partial, reduce
++from functools import partial
+ from html import escape as htmlescape
+ from importlib.metadata import PackageNotFoundError, version
+ import io
+@@ -1295,8 +1295,12 @@ def _column_type(strings, has_invisible=True, numparse=True):
+     True
+ 
+     """
+-    types = [_type(s, has_invisible, numparse) for s in strings]
+-    return reduce(_more_generic, types, bool)
++    coltype = bool
++    for s in strings:
++        coltype = _more_generic(coltype, _type(s, has_invisible, numparse))
++        if coltype is str:  # str is the most generic type; the rest cannot change the answer
++            break
++    return coltype
+ 
+ 
+ def _format(val, valtype, floatfmt, intfmt, missingval="", has_invisible=True):
+-- 
+2.54.0 (Apple Git-157)
+

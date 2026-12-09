@@ -98,7 +98,7 @@ git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
 - [x] 四个目标的执行方法，以及共用的证据机制
 - [x] A/A 基准脚本，各种判定都已实测
 - [ ] 录制与回放工具（Python、JS/TS、Swift）。目前由 agent 按 `SKILL.md` 里的做法现场编写
-- [ ] 在真实项目上完整跑一遍，并公布结果
+- [x] 在真实项目上完整跑一遍，并公布结果：[python-tabulate，约 1.4 倍](case-studies/tabulate/README.md)
 
 欢迎提 issue 和 PR，尤其是在真实项目上的使用记录。
 

@@ -98,7 +98,7 @@ This is the first version, stated plainly:
 - [x] How to pursue each of the four goals, and the shared evidence loop
 - [x] The A/A benchmark script, with every verdict exercised
 - [ ] Record-and-replay tools (Python, JS/TS, Swift). For now the agent writes them on the spot, following `SKILL.md`
-- [ ] A full run on a real project, with published results
+- [x] A full run on a real project, with published results: [python-tabulate, about 1.4x](case-studies/tabulate/README.md)
 
 Issues and pull requests are welcome, especially reports from real projects.
 
