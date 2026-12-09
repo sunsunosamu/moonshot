@@ -104,7 +104,7 @@ After both fixes, on fresh seeds: 20,000 general and 28,000 fast-path random tab
 
 **What this changed in the skill:**
 
-1. Speed work is now a ladder of tiers: same-language changes, then a native fast path, then not doing the work. The agent must price the next tier before it stops.
+1. Speed work is now a ladder of tiers: same-language changes, then a native fast path, then reusing results instead of recomputing them. The agent must price the next tier before it stops.
 2. A native port follows fixed design rules: narrow fast path, complete fallback, borrowed semantics, a host-language wrapper, one switch to turn it off.
 3. Replay must be aimed at the changed code, each reimplemented primitive must be stressed alone, and the harness must be shown to fail on a planted bug.
 

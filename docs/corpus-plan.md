@@ -118,7 +118,7 @@ Same machine, same 20,000-row workload, 9 paired rounds each. Head to head, fast
 
 | Miss | Whose | Change to `SKILL.md` |
 |---|---|---|
-| Stopped at the same-language ceiling and never priced a native port | moonshot | Speed work is a ladder of tiers (same language → native fast path → not doing the work). The report must give an estimate and a cost for every tier not climbed |
+| Stopped at the same-language ceiling and never priced a native port | moonshot | Speed work is a ladder of tiers (same language → native fast path → reuse, don't recompute). The report must give an estimate and a cost for every tier not climbed |
 | Native ports were limited to "deterministic pure functions taking plain data" | moonshot | A wider rule: narrow the hot path until its inputs are plain data, and fall back to the original for everything else |
 | Swapping in a builtin broke a test | fast-anything | Design rule: the public name stays a host-language function that calls the native code inside |
 | General random cases mostly ran the fallback | both | Replay rule: aim cases at the changed code, and report the share that reached it |

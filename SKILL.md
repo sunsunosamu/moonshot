@@ -112,10 +112,11 @@ Each round it runs three times: the baseline, the baseline again (A/A control), 
    |---|---|---|
    | A. Same language | Lower algorithmic complexity → eliminate repeated work → batching → parallelism | A small diff |
    | B. Native fast path | The hot path reimplemented in a compiled language (Rust by default), with the original kept as the fallback | A toolchain, a build step, a binary to ship, and a second implementation to maintain. Ask first |
-   | C. Not doing the work | Caching across runs, incremental computation, precomputation, a different architecture | A product or architecture decision. Ask first |
+   | C. Reuse, don't recompute | Caching across runs, incremental computation, precomputation, a different architecture. Every feature and every result stays; the work is reused instead of repeated | Results can go stale, extra memory or disk, a structural change. Ask first |
 
    - Tier A always comes first. It is the cheapest, and waste that gets ported to native code is still waste.
    - Constant-factor tuning in an interpreted language comes last. It rarely clears the noise band.
+   - Tier C never removes a feature or changes a result; removing features is a separate decision under ②. Its own risk is a stale answer, so replay must include "change the input, then ask again": a stale answer is a mismatch.
    - When tier A runs out, do not report "this is the ceiling". Report the tier A result **and** an estimate for tiers B and C, so the user can choose. For tier B: if p is the share of the run inside the code that would move, and that code gets k times faster, the whole run gets 1/((1−p) + p/k) times faster. Interpreter-bound code on plain data often gains k = 5 to 50. Say which k you assumed, and label the figure an estimate.
 5. **Start from the outermost loop you can change.** The further out the optimization boundary, the fewer boundary crossings: one batched call beats a million single calls, whether for caching, batched I/O, or a native port. Inner functions covered by an outer change do not need separate work.
 6. For each change: differential replay → A/A benchmark → keep or roll back.
