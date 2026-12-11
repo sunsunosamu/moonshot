@@ -10,6 +10,7 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/Claude%20Code-skill-d97757" alt="Claude Code skill">
+  <img src="https://img.shields.io/badge/Agent%20Skills-compatible-555" alt="Agent Skills compatible">
   <img src="https://img.shields.io/badge/python-3.9%2B%20·%20no%20dependencies-3776ab" alt="Python 3.9+, no dependencies">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-555" alt="MIT"></a>
 </p>
@@ -100,11 +101,18 @@ Add `--lang zh` for a Chinese card. On macOS, `sips -s format png card.svg --out
 
 ## Install
 
-```bash
-git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
-```
+Moonshot is a plain [Agent Skills](https://agentskills.io) folder: one `SKILL.md` plus a few Python scripts. Any agent that reads the format can use it. Clone it into the folder your agent reads:
 
-Start a new Claude Code session and type `/moonshot`. If you do not name a goal, it assesses all four first and waits for you to pick one.
+| Agent | Command |
+|---|---|
+| Claude Code | `git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot` |
+| Codex, DeepSeek Harness (dsh), Cursor, GitHub Copilot, Gemini CLI, OpenCode, and others that read the shared folder | `git clone https://github.com/sunsunosamu/moonshot ~/.agents/skills/moonshot` |
+
+For one project only, clone into `.claude/skills/moonshot` or `.agents/skills/moonshot` inside it. If you use several agents, clone once and link the other folder to it: `ln -s ~/.agents/skills/moonshot ~/.claude/skills/moonshot`.
+
+Start a new session, then type `/moonshot` (where your agent supports it), or just ask: "make this project much faster". If you do not name a goal, it assesses all four first and waits for you to pick one.
+
+Tested on 2026-12-10: Claude Code and Codex load it and run its scripts. The other agents are listed from their documentation and were not run.
 
 The full rules are in [`SKILL.md`](SKILL.md), about 190 lines. Worth a read. A Chinese version is in [`SKILL.zh-CN.md`](SKILL.zh-CN.md).
 

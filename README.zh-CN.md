@@ -100,11 +100,18 @@ python3 scripts/card.py --project 'my-lib 1.2' --bench bench.txt --replay replay
 
 ## 安装
 
-```bash
-git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot
-```
+Moonshot 是一个标准的 [Agent Skills](https://agentskills.io) 文件夹：一个 `SKILL.md` 加几个 Python 脚本。支持这个格式的 agent 都能用。克隆到你的 agent 读取的目录：
 
-新开一个 Claude Code 会话，输入 `/moonshot`，或者直接说"让这个项目快很多""给代码库瘦身"。没有点名目标时，它会先评估四项的现状，等你选一个再动手。
+| Agent | 命令 |
+|---|---|
+| Claude Code | `git clone https://github.com/sunsunosamu/moonshot ~/.claude/skills/moonshot` |
+| Codex、DeepSeek Harness（dsh）、Cursor、GitHub Copilot、Gemini CLI、OpenCode，以及其他读取公共目录的 agent | `git clone https://github.com/sunsunosamu/moonshot ~/.agents/skills/moonshot` |
+
+只给某个项目用的话，克隆到项目里的 `.claude/skills/moonshot` 或 `.agents/skills/moonshot`。同时用几个 agent 的话，克隆一次，再把另一个目录链接过去：`ln -s ~/.agents/skills/moonshot ~/.claude/skills/moonshot`。
+
+新开一个会话，输入 `/moonshot`（agent 支持的话），或者直接说"让这个项目快很多""给代码库瘦身"。没有点名目标时，它会先评估四项的现状，等你选一个再动手。
+
+2026-12-10 实测：Claude Code 和 Codex 能加载它并运行其中的脚本。其余 agent 是按各自的文档列出的，没有实际运行。
 
 完整的规则在 [`SKILL.md`](SKILL.md) 里（英文），中文版在 [`SKILL.zh-CN.md`](SKILL.zh-CN.md)，各约 190 行，建议读一遍。
 

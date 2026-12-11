@@ -1,6 +1,6 @@
 ---
 name: moonshot
-description: Moonshot-scale improvements to an existing codebase - make it dramatically faster, delete a large share of the code, turn every fixed bug into a property test, and find implicit invariants and prove them or find counterexamples. Every result must be backed by replay or benchmark evidence; "looks faster" does not count. Use when the user says moonshot, "make it 1000x faster", "make this project much faster", "delete half the codebase", "slim down the codebase", "turn bugs into property tests", or "find invariants / formally prove".
+description: Moonshot-scale improvements to an existing codebase - make it dramatically faster, delete a large share of the code, turn fixed bugs into property tests, find and prove implicit invariants. Every result needs replay or benchmark evidence. Use when the user says moonshot, "make it 1000x faster", "make this project much faster", "delete half the codebase", "slim down the codebase", "turn bugs into property tests", or "find invariants / formally prove".
 ---
 
 # Moonshot
@@ -8,6 +8,8 @@ description: Moonshot-scale improvements to an existing codebase - make it drama
 Four deliberately oversized goals: ① make it 1000x faster, ② delete half the code without breaking anything, ③ turn every fixed bug into a property test, ④ find the implicit invariants and prove them or give a counterexample.
 
 The exaggeration is there to push you past small fixes and make you rethink the structure. But an unreachable goal tempts you to pad the numbers, so the core of this skill is not "how to go big" but "how to back every number with evidence". The evidence mechanisms below are adapted from fast-anything (port only the slowest functions, and prove the results are unchanged with recorded real calls).
+
+`<skill dir>` below means the folder this file is in. The scripts there need only Python 3.9 or later.
 
 ## Iron rules
 
